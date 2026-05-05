@@ -10,7 +10,8 @@ from typing import List, Optional
 from PyQt6.QtWidgets import QGraphicsItem
 from PyQt6.QtCore    import Qt, QRectF, QPointF
 from PyQt6.QtGui     import (QPainter, QColor, QPen, QFont,
-                               QPainterPath, QPainterPathStroker)
+                               QPainterPath, QPainterPathStroker,
+                               QFontMetrics)
 
 from model.elements import Relationship
 
@@ -235,7 +236,14 @@ class RelationshipGraphicsItem(QGraphicsItem):
         pts = self._waypoints()
         xs  = [p.x() for p in pts]
         ys  = [p.y() for p in pts]
-        pad = 70   # covers label text and cardinality markers
+
+        # Pad must be wide enough to contain the name label (which is
+        # centered at the line midpoint and can extend beyond the endpoints).
+        name_font = QFont("Arial", 8)
+        name_half = QFontMetrics(name_font).horizontalAdvance(
+            self._relationship.name) / 2 + 10
+        pad = max(70, name_half + 8)
+
         return QRectF(
             min(xs) - pad, min(ys) - pad,
             max(xs) - min(xs) + 2 * pad,
@@ -288,13 +296,22 @@ class RelationshipGraphicsItem(QGraphicsItem):
 
         name_font = QFont("Arial", 8)
         name_font.setItalic(True)
+        fm      = QFontMetrics(name_font)
+        text_w  = fm.horizontalAdvance(self._relationship.name) + 10
+        text_h  = fm.height()
+        text_r  = QRectF(mid.x() - text_w / 2, mid.y() - text_h - 4,
+                         text_w, text_h)
+
+        # White background so the name is readable over the connector line.
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(255, 255, 255, 200))
+        painter.drawRect(text_r)
+
         painter.setFont(name_font)
         painter.setPen(QPen(COL_NAME))
-        painter.drawText(
-            QRectF(mid.x() - 60, mid.y() - 18, 120, 16),
-            Qt.AlignmentFlag.AlignCenter,
-            self._relationship.name,
-        )
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawText(text_r, Qt.AlignmentFlag.AlignCenter,
+                         self._relationship.name)
 
         # ── Cardinality markers ───────────────────────────────────────
         # The "toward" direction for each end is the next/previous waypoint,
@@ -314,13 +331,17 @@ class RelationshipGraphicsItem(QGraphicsItem):
         pen.setWidth(2)
         painter.setPen(pen)
 
-        # Cardinality label
-        label_dist = 28
-        lx = at.x() + label_dist * math.cos(angle)
-        ly = at.y() + label_dist * math.sin(angle)
+        # Cardinality label — offset perpendicular to the line so it sits
+        # clearly above/below rather than on top of the connector.
+        label_dist  = 28
+        perp_offset = 13   # pixels away from the line (perpendicular)
+        lx = (at.x() + label_dist * math.cos(angle)
+              - perp_offset * math.sin(angle))
+        ly = (at.y() + label_dist * math.sin(angle)
+              + perp_offset * math.cos(angle))
         painter.setFont(QFont("Arial", 9, QFont.Weight.Bold))
         painter.setPen(QPen(COL_CARD))
-        painter.drawText(QRectF(lx - 10, ly - 10, 20, 20),
+        painter.drawText(QRectF(lx - 20, ly - 9, 40, 18),
                          Qt.AlignmentFlag.AlignCenter, cardinality)
 
         painter.setPen(pen)

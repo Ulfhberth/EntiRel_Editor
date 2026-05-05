@@ -7,12 +7,12 @@ from __future__ import annotations
 from PyQt6.QtWidgets import QGraphicsObject, QGraphicsItem
 from PyQt6.QtCore    import Qt, QRectF, QPointF, pyqtSignal
 from PyQt6.QtGui     import (QPainter, QColor, QPen, QFont,
-                               QPainterPath)
+                               QPainterPath, QFontMetrics)
 
 from model.elements import Entity
 
 # ── Layout constants ─────────────────────────────────────────────────
-ENTITY_WIDTH        = 190
+ENTITY_WIDTH        = 190   # minimum width; grows to fit long entity names
 HEADER_HEIGHT       = 32
 ROW_HEIGHT          = 22
 SHADOW_OFFSET       = 4   # drop-shadow displacement; must be included in boundingRect
@@ -69,8 +69,21 @@ class EntityGraphicsItem(QGraphicsObject):
 
     @property
     def visual_width(self) -> float:
-        """Entity rectangle width, excluding the drop-shadow offset."""
-        return float(ENTITY_WIDTH)
+        """Minimum ENTITY_WIDTH, or wider if the entity name or any attribute requires it."""
+        fm_header = QFontMetrics(QFont("Arial", 10, QFont.Weight.Bold))
+        needed = fm_header.horizontalAdvance(self._entity.name) + 24  # 12 px each side
+
+        fm_name = QFontMetrics(QFont("Arial", 9))
+        fm_pk   = QFontMetrics(QFont("Arial", 9, QFont.Weight.Bold))
+        fm_type = QFontMetrics(QFont("Arial", 8))
+        for attr in self._entity.attributes:
+            x_name  = 30 if (attr.is_primary_key or attr.is_foreign_key) else 8
+            fm_n    = fm_pk if attr.is_primary_key else fm_name
+            row_w   = x_name + fm_n.horizontalAdvance(attr.name) + 8 \
+                      + fm_type.horizontalAdvance(attr.data_type) + 4
+            needed  = max(needed, row_w)
+
+        return max(float(ENTITY_WIDTH), float(needed))
 
     @property
     def visual_height(self) -> float:
@@ -127,12 +140,6 @@ class EntityGraphicsItem(QGraphicsObject):
 
         # Body
         painter.fillRect(QRectF(0, HEADER_HEIGHT, w, h - HEADER_HEIGHT), COL_BODY)
-
-        # Outer border (highlighted when selected)
-        pen = QPen(COL_BORDER_SEL if self.isSelected() else COL_BORDER)
-        pen.setWidth(2 if self.isSelected() else 1)
-        painter.setPen(pen)
-        painter.drawRect(QRectF(0, 0, w - 1, h - 1))
 
         # Header / body separator
         painter.setPen(QPen(COL_BORDER))
@@ -202,6 +209,12 @@ class EntityGraphicsItem(QGraphicsObject):
                 Qt.AlignmentFlag.AlignCenter,
                 "(no attributes)",
             )
+
+        # Outer border drawn last so it always appears on top of all fills
+        pen = QPen(COL_BORDER_SEL if self.isSelected() else COL_BORDER)
+        pen.setWidth(2 if self.isSelected() else 1)
+        painter.setPen(pen)
+        painter.drawRect(QRectF(0, 0, w - 1, h - 1))
 
     def itemChange(self, change, value):
         if change == QGraphicsItem.GraphicsItemChange.ItemPositionChange:

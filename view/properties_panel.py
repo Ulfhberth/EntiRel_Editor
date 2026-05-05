@@ -47,7 +47,6 @@ class PropertiesPanel(QWidget):
 
     def _setup_ui(self) -> None:
         self.setMinimumWidth(240)
-        self.setMaximumWidth(310)
 
         root = QVBoxLayout(self)
         root.setContentsMargins(8, 8, 8, 8)
