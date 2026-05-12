@@ -8,19 +8,20 @@ from __future__ import annotations
 
 from collections import defaultdict
 from enum import Enum, auto
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from PyQt6.QtWidgets import QGraphicsView, QGraphicsScene, QMenu
 from PyQt6.QtCore    import Qt, QPointF, QRectF, pyqtSignal
 from PyQt6.QtGui     import QPainter, QBrush, QColor, QPen, QWheelEvent, QKeyEvent
 
 from view.entity_item       import EntityGraphicsItem
-from view.relationship_item import RelationshipGraphicsItem
+from view.relationship_item import RelationshipGraphicsItem, _segment_intersection
 from model.elements         import Entity, Relationship
 
 # ── Collision-spread layout constants ────────────────────────────────
-_CONN_MIN_SPACING = 22   # minimum px gap between adjacent endpoints on same side
-_CONN_EDGE_MARGIN = 14   # minimum px clearance from entity corner
+_CONN_MIN_SPACING  = 22   # minimum px gap between adjacent endpoints on same side
+_CONN_EDGE_MARGIN  = 14   # minimum px clearance from entity corner
+_HANDLE_HIT_RADIUS = 9    # scene-unit radius for drag-handle hit detection
 
 
 class ToolMode(Enum):
@@ -85,7 +86,21 @@ class ERDScene(QGraphicsScene):
 class ERDCanvas(QGraphicsView):
     """Manages EntityGraphicsItems and RelationshipGraphicsItems."""
 
-    # Signals consumed by the controller
+    ## Cursor-Shape definition for different Tool Selection Modes
+    _TOOL_CURSORS: Dict[ToolMode, Qt.CursorShape] = {
+        ToolMode.SELECT:           Qt.CursorShape.ArrowCursor,
+        ToolMode.ADD_ENTITY:       Qt.CursorShape.ArrowCursor,
+        ToolMode.ADD_RELATIONSHIP: Qt.CursorShape.ArrowCursor,
+    }
+
+    # Tool Drag Frames possibilities for different Tool Selenction Modes
+    _TOOL_DRAG_MODES: Dict[ToolMode, QGraphicsView.DragMode] = {
+        ToolMode.SELECT:           QGraphicsView.DragMode.RubberBandDrag,
+        ToolMode.ADD_ENTITY:       QGraphicsView.DragMode.NoDrag,
+        ToolMode.ADD_RELATIONSHIP: QGraphicsView.DragMode.NoDrag,
+    }
+
+    # Signals registered at the qt-framework and consumed by the controller
     add_entity_requested       = pyqtSignal(float, float)   # x, y in scene coords
     add_relationship_requested = pyqtSignal(str, str)       # source_id, target_id
     entity_position_changed    = pyqtSignal(str, float, float)  # id, x, y  (on drop)
@@ -95,6 +110,7 @@ class ERDCanvas(QGraphicsView):
     delete_requested           = pyqtSignal()
     entity_double_clicked      = pyqtSignal(str)
     relationship_routing_changed = pyqtSignal(str, str)     # rel_id, routing
+    attribute_reordered        = pyqtSignal(str, int, int)  # entity_id, from_idx, to_idx
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -110,6 +126,11 @@ class ERDCanvas(QGraphicsView):
 
         # Positions at the start of a drag (for undo)
         self._drag_origins: Dict[str, tuple[float, float]] = {}
+
+        # User-defined connection-endpoint order: (entity_id, side) → [rel_id, …]
+        self._conn_order: Dict[Tuple[str, str], List[str]] = {}
+        # Active endpoint-handle drag (None when idle)
+        self._handle_drag: Optional[dict] = None
 
         self._setup_view()
 
@@ -139,18 +160,8 @@ class ERDCanvas(QGraphicsView):
         self._tool_mode = mode
         self._cancel_relationship_drawing()
 
-        cursors = {
-            ToolMode.SELECT:           Qt.CursorShape.ArrowCursor,
-            ToolMode.ADD_ENTITY:       Qt.CursorShape.CrossCursor,
-            ToolMode.ADD_RELATIONSHIP: Qt.CursorShape.PointingHandCursor,
-        }
-        drag_modes = {
-            ToolMode.SELECT:           QGraphicsView.DragMode.RubberBandDrag,
-            ToolMode.ADD_ENTITY:       QGraphicsView.DragMode.NoDrag,
-            ToolMode.ADD_RELATIONSHIP: QGraphicsView.DragMode.NoDrag,
-        }
-        self.setCursor(cursors[mode])
-        self.setDragMode(drag_modes[mode])
+        self.setCursor(self._TOOL_CURSORS[mode])
+        self.setDragMode(self._TOOL_DRAG_MODES[mode])
 
     # ── Entity item management ─────────────────────────────────────────
 
@@ -159,6 +170,7 @@ class ERDCanvas(QGraphicsView):
         item.position_changed.connect(self._on_item_position_changed)
         item.entity_selected.connect(self.entity_selected)
         item.entity_double_clicked.connect(self.entity_double_clicked)
+        item.attribute_reordered.connect(self.attribute_reordered)
         self._entity_items[entity.id] = item
         self._scene.addItem(item)
         self._recompute_connection_layout()
@@ -249,6 +261,30 @@ class ERDCanvas(QGraphicsView):
         if event.button() == Qt.MouseButton.LeftButton:
             scene_pos = self.mapToScene(event.pos())
 
+            # Connection-endpoint drag handle (SELECT mode only)
+            if self._tool_mode == ToolMode.SELECT:
+                rel_item, is_src = self._find_handle_at(scene_pos)
+                if rel_item is not None:
+                    rel      = rel_item.relationship
+                    eid      = rel.source_id if is_src else rel.target_id
+                    other_id = rel.target_id if is_src else rel.source_id
+                    ent_item   = self._entity_items.get(eid)
+                    other_item = self._entity_items.get(other_id)
+                    if ent_item and other_item:
+                        side = self._exit_side_of(ent_item, other_item, rel.routing)
+                        self._handle_drag = {
+                            'rel_id':      rel.id,
+                            'entity_id':   eid,
+                            'side':        side,
+                            'entity_item': ent_item,
+                        }
+                        cursor = (Qt.CursorShape.SizeVerCursor
+                                  if side in ('left', 'right')
+                                  else Qt.CursorShape.SizeHorCursor)
+                        self.setCursor(cursor)
+                        event.accept()
+                        return
+
             if self._tool_mode == ToolMode.ADD_ENTITY:
                 if self._scene.snap_enabled:
                     snapped = self._scene.snap_point(scene_pos.x(), scene_pos.y())
@@ -293,7 +329,45 @@ class ERDCanvas(QGraphicsView):
                     p = item.pos()
                     self._drag_origins[item.entity_id] = (p.x(), p.y())
 
+    def mouseMoveEvent(self, event) -> None:
+        if self._handle_drag is not None:
+            scene_pos = self.mapToScene(event.pos())
+            drag      = self._handle_drag
+            ent_item  = drag['entity_item']
+            side      = drag['side']
+            pos = ent_item.pos()
+            w   = ent_item.visual_width
+            h   = ent_item.visual_height
+
+            if side in ('left', 'right'):
+                rank = (scene_pos.y() - pos.y()) / max(h, 1)
+            else:
+                rank = (scene_pos.x() - pos.x()) / max(w, 1)
+            rank = max(0.0, min(1.0, rank))
+
+            key    = (drag['entity_id'], drag['side'])
+            order  = list(self._conn_order.get(key, []))
+            rel_id = drag['rel_id']
+            if rel_id in order and len(order) > 1:
+                order.remove(rel_id)
+                new_idx = max(0, min(len(order), round(rank * len(order))))
+                order.insert(new_idx, rel_id)
+                if order != self._conn_order.get(key):
+                    self._conn_order[key] = order
+                    self._recompute_connection_layout()
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
     def mouseReleaseEvent(self, event) -> None:
+        if (self._handle_drag is not None
+                and event.button() == Qt.MouseButton.LeftButton):
+            self._handle_drag = None
+            # Restore tool-mode cursor
+            self.setCursor(self._TOOL_CURSORS.get(self._tool_mode,
+                                                   Qt.CursorShape.ArrowCursor))
+            event.accept()
+            return
         super().mouseReleaseEvent(event)
 
         if (self._tool_mode == ToolMode.SELECT
@@ -342,7 +416,22 @@ class ERDCanvas(QGraphicsView):
         elif event.key() == Qt.Key.Key_Escape:
             self._cancel_relationship_drawing()
             self._scene.clearSelection()
+        elif event.key() == Qt.Key.Key_Space:
+            self._center_on_selected()
         super().keyPressEvent(event)
+
+    def _center_on_selected(self) -> None:
+        selected = [i for i in self._scene.selectedItems()
+                    if isinstance(i, EntityGraphicsItem)]
+        if not selected:
+            return
+        if len(selected) == 1:
+            self.centerOn(selected[0])
+        else:
+            rect = selected[0].sceneBoundingRect()
+            for item in selected[1:]:
+                rect = rect.united(item.sceneBoundingRect())
+            self.centerOn(rect.center())
 
     # ── Internal helpers ──────────────────────────────────────────────
 
@@ -375,6 +464,36 @@ class ERDCanvas(QGraphicsView):
             if item:
                 item.setOpacity(1.0)
         self._rel_source = None
+
+    # ── Connection endpoint drag handles ─────────────────────────────
+
+    def _find_handle_at(self, scene_pos: QPointF):
+        """Return (rel_item, is_source) if scene_pos is within hit radius of
+        a connection endpoint, else (None, None)."""
+        r2 = _HANDLE_HIT_RADIUS ** 2
+        for rel_item in self._relationship_items.values():
+            pts = rel_item._waypoints()
+            if not pts:
+                continue
+            for is_src, pt in ((True, pts[0]), (False, pts[-1])):
+                dx = scene_pos.x() - pt.x()
+                dy = scene_pos.y() - pt.y()
+                if dx * dx + dy * dy <= r2:
+                    return rel_item, is_src
+        return None, None
+
+    def _get_ordered_members(self, eid: str, side: str,
+                              members: list) -> list:
+        """Return members in user-defined order, appending unknown items at end."""
+        key = (eid, side)
+        stored = self._conn_order.get(key, [])
+        current_ids = {rel_id for rel_id, _ in members}
+        id_map = {rel_id: (rel_id, is_src) for rel_id, is_src in members}
+
+        ordered = [rid for rid in stored if rid in current_ids]
+        ordered += sorted(rid for rid in current_ids if rid not in ordered)
+        self._conn_order[key] = ordered
+        return [id_map[rid] for rid in ordered]
 
     # ── Connection-spread layout ──────────────────────────────────────
 
@@ -472,8 +591,8 @@ class ERDCanvas(QGraphicsView):
             if not ent_item:
                 continue
 
-            # Stable order so layout doesn't shuffle on model changes
-            members = sorted(members, key=lambda m: m[0])
+            # Use user-defined order (falls back to rel_id sort for new items)
+            members = self._get_ordered_members(eid, side, members)
             n           = len(members)
             needed_span = (n - 1) * _CONN_MIN_SPACING
 
@@ -515,9 +634,69 @@ class ERDCanvas(QGraphicsView):
                     else:
                         new_tgt[rel_id] = local_pt
 
-        # ── 4. Apply and refresh ──────────────────────────────────────
+        # ── 4. Apply connection points ────────────────────────────────
         for rel_id, rel_item in self._relationship_items.items():
             rel_item.set_connection_points(new_src.get(rel_id),
                                            new_tgt.get(rel_id))
+
+        # ── 5. Parallel offset for same-entity-pair bundles ───────────
+        _PARALLEL_SPACING = 8   # px between adjacent parallel lines
+
+        # Reset everything first so a removed relationship leaves no stale state
+        for rel_item in self._relationship_items.values():
+            rel_item.set_parallel_offset(0.0)
+            rel_item.set_bridge_points([])
+            rel_item.setZValue(0)
+
+        pair_groups: Dict[frozenset, list] = defaultdict(list)
+        for rel_id, rel_item in self._relationship_items.items():
+            rel = rel_item.relationship
+            pair_groups[frozenset({rel.source_id, rel.target_id})].append(rel_id)
+
+        for rel_ids in pair_groups.values():
+            rel_ids = sorted(rel_ids)   # stable order
+            n = len(rel_ids)
+            for i, rel_id in enumerate(rel_ids):
+                offset = (i - (n - 1) / 2.0) * _PARALLEL_SPACING
+                self._relationship_items[rel_id].set_parallel_offset(offset)
+
+        # ── 6. Crossing bridge detection ──────────────────────────────
+        # Need waypoints after parallel offset is applied, so trigger a
+        # geometry refresh first (update_position sets the cached rect).
+        for rel_item in self._relationship_items.values():
+            rel_item.update_position()
+
+        rel_ids = sorted(self._relationship_items.keys())
+        for i in range(len(rel_ids)):
+            for j in range(i + 1, len(rel_ids)):
+                id_a, id_b = rel_ids[i], rel_ids[j]
+                item_a = self._relationship_items[id_a]
+                item_b = self._relationship_items[id_b]
+                pts_a  = item_a._waypoints()
+                pts_b  = item_b._waypoints()
+
+                # Deterministic over/under: lexicographically larger id → over
+                if id_b > id_a:
+                    over_item, over_pts   = item_b, pts_b
+                    under_item, under_pts = item_a, pts_a
+                else:
+                    over_item, over_pts   = item_a, pts_a
+                    under_item, under_pts = item_b, pts_b
+
+                crossings: List[QPointF] = list(over_item._bridge_points)
+                for k in range(len(over_pts) - 1):
+                    for m in range(len(under_pts) - 1):
+                        pt = _segment_intersection(
+                            over_pts[k], over_pts[k + 1],
+                            under_pts[m], under_pts[m + 1],
+                        )
+                        if pt is not None:
+                            crossings.append(pt)
+
+                if crossings:
+                    over_item.set_bridge_points(crossings)
+                    over_item.setZValue(0.5)   # draw after the under item
+
+        # ── 7. Final geometry refresh ─────────────────────────────────
         for rel_item in self._relationship_items.values():
             rel_item.update_position()

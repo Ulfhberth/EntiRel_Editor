@@ -40,6 +40,7 @@ class EntityGraphicsItem(QGraphicsObject):
     position_changed      = pyqtSignal(str, float, float)  # id, x, y
     entity_selected       = pyqtSignal(str)                # id
     entity_double_clicked = pyqtSignal(str)                # id
+    attribute_reordered   = pyqtSignal(str, int, int)      # entity_id, from_idx, to_idx
 
     def __init__(self, entity: Entity, parent=None):
         super().__init__(parent)
@@ -47,6 +48,10 @@ class EntityGraphicsItem(QGraphicsObject):
         # Extra height added by collision-spread layout when multiple
         # relationship endpoints land on the same left/right edge.
         self._conn_extra_h: float = 0.0
+
+        self._drag_attr_idx:   int   = -1   # -1 = not dragging
+        self._drag_current_y:  float = 0.0
+        self._drag_insert_idx: int   = 0
 
         self.setFlags(
             QGraphicsItem.GraphicsItemFlag.ItemIsMovable
@@ -159,12 +164,18 @@ class EntityGraphicsItem(QGraphicsObject):
         pk_font   = QFont("Arial", 9, QFont.Weight.Bold)
         type_font = QFont("Arial", 8)
 
+        drag_active = self._drag_attr_idx >= 0
+
         for i, attr in enumerate(self._entity.attributes):
             y = HEADER_HEIGHT + i * ROW_HEIGHT
             row_rect = QRectF(0, y, w, ROW_HEIGHT)
 
             if i % 2 == 1:
                 painter.fillRect(row_rect, COL_ROW_ALT)
+
+            # Highlight the row being dragged
+            if drag_active and i == self._drag_attr_idx:
+                painter.fillRect(row_rect, QColor(52, 152, 219, 70))
 
             # PK / FK badge
             if attr.is_primary_key:
@@ -210,11 +221,96 @@ class EntityGraphicsItem(QGraphicsObject):
                 "(no attributes)",
             )
 
+        # Drag feedback: ghost row + insertion line
+        if drag_active and self._entity.attributes:
+            painter.save()
+
+            # Ghost row at current cursor position
+            ghost_y = max(float(HEADER_HEIGHT),
+                          min(self.visual_height - ROW_HEIGHT,
+                              self._drag_current_y - ROW_HEIGHT / 2))
+            painter.fillRect(QRectF(1, ghost_y, w - 2, ROW_HEIGHT),
+                             QColor(52, 152, 219, 40))
+            attr = self._entity.attributes[self._drag_attr_idx]
+            painter.setFont(QFont("Arial", 9))
+            painter.setPen(QPen(QColor(52, 152, 219, 180)))
+            painter.drawText(
+                QRectF(8, ghost_y, w - 16, ROW_HEIGHT),
+                Qt.AlignmentFlag.AlignVCenter,
+                attr.name,
+            )
+
+            # Insertion line with arrow tips
+            ins_y = HEADER_HEIGHT + self._drag_insert_idx * ROW_HEIGHT
+            ins_pen = QPen(QColor("#3498DB"))
+            ins_pen.setWidth(2)
+            painter.setPen(ins_pen)
+            painter.drawLine(QPointF(8, ins_y), QPointF(w - 8, ins_y))
+
+            painter.setBrush(QColor("#3498DB"))
+            painter.setPen(Qt.PenStyle.NoPen)
+            for tip_x, sign in ((4, 1), (w - 4, -1)):
+                tri = QPainterPath()
+                tri.moveTo(tip_x, ins_y)
+                tri.lineTo(tip_x + sign * 6, ins_y - 4)
+                tri.lineTo(tip_x + sign * 6, ins_y + 4)
+                tri.closeSubpath()
+                painter.drawPath(tri)
+
+            painter.restore()
+
         # Outer border drawn last so it always appears on top of all fills
         pen = QPen(COL_BORDER_SEL if self.isSelected() else COL_BORDER)
         pen.setWidth(2 if self.isSelected() else 1)
         painter.setPen(pen)
         painter.drawRect(QRectF(0, 0, w - 1, h - 1))
+
+    def mousePressEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            y = event.pos().y()
+            if y > HEADER_HEIGHT:
+                n = len(self._entity.attributes)
+                idx = int((y - HEADER_HEIGHT) / ROW_HEIGHT)
+                if 0 <= idx < n:
+                    self._drag_attr_idx   = idx
+                    self._drag_current_y  = y
+                    self._drag_insert_idx = idx
+                    self.setSelected(True)
+                    self.setCursor(Qt.CursorShape.ClosedHandCursor)
+                    self.update()
+                    event.accept()
+                    return
+        self._drag_attr_idx = -1
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event) -> None:
+        if self._drag_attr_idx >= 0:
+            n = len(self._entity.attributes)
+            y = max(float(HEADER_HEIGHT),
+                    min(float(self.visual_height), event.pos().y()))
+            self._drag_current_y  = y
+            rel_y = y - HEADER_HEIGHT
+            self._drag_insert_idx = max(
+                0, min(n, int((rel_y + ROW_HEIGHT / 2) / ROW_HEIGHT)))
+            self.update()
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:
+        if self._drag_attr_idx >= 0 and event.button() == Qt.MouseButton.LeftButton:
+            from_idx  = self._drag_attr_idx
+            insert_at = self._drag_insert_idx
+            to_idx    = insert_at if insert_at <= from_idx else insert_at - 1
+            self._drag_attr_idx = -1
+            self.unsetCursor()
+            self.update()
+            if from_idx != to_idx:
+                self.attribute_reordered.emit(self._entity.id, from_idx, to_idx)
+            event.accept()
+            return
+        self._drag_attr_idx = -1
+        super().mouseReleaseEvent(event)
 
     def itemChange(self, change, value):
         if change == QGraphicsItem.GraphicsItemChange.ItemPositionChange:

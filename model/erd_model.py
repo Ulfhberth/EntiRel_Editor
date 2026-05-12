@@ -6,14 +6,14 @@ from __future__ import annotations
 
 from copy import deepcopy
 from typing import Dict, List, Optional
-
 from PyQt6.QtCore import QObject, pyqtSignal
-
 from model.elements import Entity, Attribute, Relationship
 
 
 class ERDModel(QObject):
-    # Emitted after the respective operation has completed
+    
+
+    # Signals added Emitted after the respective operation has completed
     entity_added          = pyqtSignal(str)   # entity_id
     entity_removed        = pyqtSignal(str)   # entity_id
     entity_changed        = pyqtSignal(str)   # entity_id

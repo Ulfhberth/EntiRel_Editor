@@ -9,11 +9,11 @@ from __future__ import annotations
 from typing import Optional
 
 from PyQt6.QtWidgets import (
-    QMainWindow, QWidget, QHBoxLayout, QToolBar,
+    QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QToolBar,
     QStatusBar, QSplitter, QLabel, QFileDialog, QMessageBox,
-    QComboBox,
+    QComboBox, QToolButton, QFrame, QSizePolicy,
 )
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QSize
 from PyQt6.QtGui  import QAction, QKeySequence, QFont
 
 from view.canvas           import ERDCanvas, ToolMode
@@ -31,6 +31,7 @@ class MainWindow(QMainWindow):
         self._build_ui()
         self._build_menu()
         self._build_toolbar()
+        self._build_toolbox()
         self._build_statusbar()
 
     # ── UI construction ───────────────────────────────────────────────
@@ -41,6 +42,14 @@ class MainWindow(QMainWindow):
         layout = QHBoxLayout(central)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
+
+        # Left toolbox placeholder — filled by _build_toolbox()
+        self._toolbox_widget = QFrame()
+        self._toolbox_widget.setFrameShape(QFrame.Shape.StyledPanel)
+        self._toolbox_widget.setFixedWidth(80)
+        self._toolbox_widget.setSizePolicy(
+            QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
+        layout.addWidget(self._toolbox_widget)
 
         self._splitter = QSplitter(Qt.Orientation.Horizontal)
         layout.addWidget(self._splitter)
@@ -106,26 +115,17 @@ class MainWindow(QMainWindow):
         tb.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.addToolBar(Qt.ToolBarArea.TopToolBarArea, tb)
 
-        # Tool-mode buttons (mutually exclusive via manual check)
+        # Keyboard shortcuts for tool modes (actions without toolbar buttons)
         self.act_tool_select = self._action("Select",           shortcut="S",
                                             checkable=True, checked=True)
-        self.act_tool_select.setToolTip(
-            "Select / Move (S)\nDrag entities; rubber-band to multi-select.")
-
         self.act_tool_entity = self._action("Add Entity",       shortcut="E",
                                             checkable=True)
-        self.act_tool_entity.setToolTip(
-            "Add Entity (E)\nClick on the canvas to place a new entity.")
-
         self.act_tool_rel    = self._action("Add Relationship",  shortcut="R",
                                             checkable=True)
-        self.act_tool_rel.setToolTip(
-            "Add Relationship (R)\nClick source entity, then target entity.")
-
+        # Add to window (not toolbar) so shortcuts still work
         for a in (self.act_tool_select, self.act_tool_entity, self.act_tool_rel):
-            tb.addAction(a)
+            self.addAction(a)
 
-        tb.addSeparator()
         tb.addAction(self.act_undo)
         tb.addAction(self.act_redo)
         tb.addSeparator()
@@ -140,18 +140,65 @@ class MainWindow(QMainWindow):
         self._grid_size_combo.setCurrentIndex(1)   # default: 20 px
         self._grid_size_combo.setFixedWidth(68)
         tb.addWidget(self._grid_size_combo)
-        tb.addSeparator()
 
-        self._mode_label = QLabel("  Mode: Select  ")
-        tb.addWidget(self._mode_label)
-
-        # Wire tool-mode toggles
+        # Wire keyboard shortcut toggles
         self.act_tool_select.triggered.connect(
             lambda: self._activate_tool(ToolMode.SELECT))
         self.act_tool_entity.triggered.connect(
             lambda: self._activate_tool(ToolMode.ADD_ENTITY))
         self.act_tool_rel.triggered.connect(
             lambda: self._activate_tool(ToolMode.ADD_RELATIONSHIP))
+
+    def _build_toolbox(self) -> None:
+        """Populate the left toolbox panel with tool-mode buttons."""
+        layout = QVBoxLayout(self._toolbox_widget)
+        layout.setContentsMargins(4, 8, 4, 8)
+        layout.setSpacing(6)
+        layout.setAlignment(Qt.AlignmentFlag.AlignTop)
+
+        _STYLE_BASE = """
+            QToolButton {
+                border: 1px solid #aaa;
+                border-radius: 6px;
+                padding: 6px 2px;
+                background: #f5f5f5;
+                font-size: 11px;
+            }
+            QToolButton:hover { background: #dde8ff; border-color: #6699cc; }
+            QToolButton:checked {
+                background: #4477cc;
+                color: white;
+                border-color: #2255aa;
+            }
+        """
+
+        def _make_btn(label: str, tooltip: str) -> QToolButton:
+            btn = QToolButton()
+            btn.setText(label)
+            btn.setToolTip(tooltip)
+            btn.setCheckable(True)
+            btn.setFixedSize(QSize(72, 56))
+            btn.setStyleSheet(_STYLE_BASE)
+            btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+            return btn
+
+        self._tb_select = _make_btn("Select\n[S]",
+            "Select / Move (S)\nDrag entities; rubber-band to multi-select.")
+        self._tb_entity = _make_btn("Add\nEntity\n[E]",
+            "Add Entity (E)\nClick on the canvas to place a new entity.")
+        self._tb_rel    = _make_btn("Add\nRelation\n[R]",
+            "Add Relationship (R)\nClick source entity, then target entity.")
+
+        self._tb_select.setChecked(True)
+
+        layout.addWidget(self._tb_select)
+        layout.addWidget(self._tb_entity)
+        layout.addWidget(self._tb_rel)
+        layout.addStretch()
+
+        self._tb_select.clicked.connect(lambda: self._activate_tool(ToolMode.SELECT))
+        self._tb_entity.clicked.connect(lambda: self._activate_tool(ToolMode.ADD_ENTITY))
+        self._tb_rel.clicked.connect(lambda: self._activate_tool(ToolMode.ADD_RELATIONSHIP))
 
     def _build_statusbar(self) -> None:
         sb = QStatusBar()
@@ -224,12 +271,9 @@ class MainWindow(QMainWindow):
         self.act_tool_select.setChecked(mode == ToolMode.SELECT)
         self.act_tool_entity.setChecked(mode == ToolMode.ADD_ENTITY)
         self.act_tool_rel.setChecked(mode == ToolMode.ADD_RELATIONSHIP)
-        labels = {
-            ToolMode.SELECT:           "Select",
-            ToolMode.ADD_ENTITY:       "Add Entity",
-            ToolMode.ADD_RELATIONSHIP: "Add Relationship",
-        }
-        self._mode_label.setText(f"  Mode: {labels[mode]}  ")
+        self._tb_select.setChecked(mode == ToolMode.SELECT)
+        self._tb_entity.setChecked(mode == ToolMode.ADD_ENTITY)
+        self._tb_rel.setChecked(mode == ToolMode.ADD_RELATIONSHIP)
         self.canvas.set_tool_mode(mode)
 
     @staticmethod

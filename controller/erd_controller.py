@@ -22,7 +22,7 @@ from view.canvas      import ToolMode
 from controller.commands import (
     AddEntityCommand, RemoveEntityCommand, MoveEntityCommand,
     RenameEntityCommand, AddAttributeCommand, RemoveAttributeCommand,
-    AddRelationshipCommand, RemoveRelationshipCommand,
+    ReorderAttributeCommand, AddRelationshipCommand, RemoveRelationshipCommand,
 )
 
 
@@ -70,6 +70,7 @@ class ERDController(QObject):
         p.entity_name_changed.connect(self._req_rename_entity)
         p.attribute_added.connect(self._req_add_attr)
         p.attribute_removed.connect(self._req_remove_attr)
+        c.attribute_reordered.connect(self._req_reorder_attr)
         p.attribute_changed.connect(self._req_change_attr)
         p.relationship_name_changed.connect(self._req_rename_rel)
         p.relationship_card_changed.connect(self._req_change_card)
@@ -193,6 +194,15 @@ class ERDController(QObject):
             is_nullable    = not first,
         )
         self._undo.push(AddAttributeCommand(self._model, eid, attr))
+        updated = self._model.get_entity(eid)
+        if updated:
+            self._view.properties.show_entity(updated)
+
+    def _req_reorder_attr(self, eid: str, from_idx: int, to_idx: int) -> None:
+        e = self._model.get_entity(eid)
+        if not e:
+            return
+        self._undo.push(ReorderAttributeCommand(self._model, eid, from_idx, to_idx))
         updated = self._model.get_entity(eid)
         if updated:
             self._view.properties.show_entity(updated)

@@ -5,7 +5,7 @@ with crow's-foot notation.
 from __future__ import annotations
 
 import math
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 from PyQt6.QtWidgets import QGraphicsItem
 from PyQt6.QtCore    import Qt, QRectF, QPointF
@@ -14,6 +14,24 @@ from PyQt6.QtGui     import (QPainter, QColor, QPen, QFont,
                                QFontMetrics)
 
 from model.elements import Relationship
+
+
+def _segment_intersection(
+    p1: QPointF, p2: QPointF,
+    p3: QPointF, p4: QPointF,
+) -> Optional[QPointF]:
+    """Return the interior intersection of segments p1-p2 and p3-p4, or None."""
+    d1x = p2.x() - p1.x();  d1y = p2.y() - p1.y()
+    d2x = p4.x() - p3.x();  d2y = p4.y() - p3.y()
+    denom = d1x * d2y - d1y * d2x
+    if abs(denom) < 1e-9:
+        return None
+    dx = p3.x() - p1.x();  dy = p3.y() - p1.y()
+    t = (dx * d2y - dy * d2x) / denom
+    u = (dx * d1y - dy * d1x) / denom
+    if 0.05 < t < 0.95 and 0.05 < u < 0.95:
+        return QPointF(p1.x() + t * d1x, p1.y() + t * d1y)
+    return None
 
 COL_LINE     = QColor("#2C3E50")
 COL_LINE_SEL = QColor("#E74C3C")
@@ -46,6 +64,11 @@ class RelationshipGraphicsItem(QGraphicsItem):
         self._src_conn_local: Optional[QPointF] = None
         self._tgt_conn_local: Optional[QPointF] = None
 
+        # Perpendicular offset (px) for parallel-bundle separation.
+        self._parallel_offset: float = 0.0
+        # Scene-space points where this item is the "over" line and draws a bridge.
+        self._bridge_points: List[QPointF] = []
+
         self.setFlags(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable)
         self.setZValue(0)
 
@@ -73,6 +96,12 @@ class RelationshipGraphicsItem(QGraphicsItem):
         self.prepareGeometryChange()
         self._cached_rect = self._compute_bounding_rect()
         self.update()
+
+    def set_parallel_offset(self, offset: float) -> None:
+        self._parallel_offset = offset
+
+    def set_bridge_points(self, points: List[QPointF]) -> None:
+        self._bridge_points = list(points)
 
     def set_connection_points(self,
                               src_local: Optional[QPointF],
@@ -222,10 +251,24 @@ class RelationshipGraphicsItem(QGraphicsItem):
 
         return [src, b1, b2, tgt]
 
+    def _apply_offset(self, pts: List[QPointF]) -> List[QPointF]:
+        if self._parallel_offset == 0.0 or len(pts) < 2:
+            return pts
+        dx = pts[-1].x() - pts[0].x()
+        dy = pts[-1].y() - pts[0].y()
+        length = math.hypot(dx, dy)
+        if length < 1e-6:
+            return pts
+        ox = (-dy / length) * self._parallel_offset
+        oy = ( dx / length) * self._parallel_offset
+        return [QPointF(p.x() + ox, p.y() + oy) for p in pts]
+
     def _waypoints(self) -> List[QPointF]:
         if self._relationship.routing == "angled":
-            return self._angled_points()
-        return self._straight_points()
+            pts = self._angled_points()
+        else:
+            pts = self._straight_points()
+        return self._apply_offset(pts)
 
     # ── QGraphicsItem interface ──────────────────────────────────────
 
@@ -264,12 +307,27 @@ class RelationshipGraphicsItem(QGraphicsItem):
         stroker.setJoinStyle(Qt.PenJoinStyle.MiterJoin)
         return stroker.createStroke(path)
 
+    def _draw_bridges(self, painter: QPainter) -> None:
+        """Erase the 'under' line at each crossing point by painting a
+        background-coloured disc, then this item's own line draws through it."""
+        if not self._bridge_points:
+            return
+        painter.save()
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor("#F0F2F5"))   # matches canvas background
+        for scene_pt in self._bridge_points:
+            painter.drawEllipse(self.mapFromScene(scene_pt), 6.0, 6.0)
+        painter.restore()
+
     def paint(self, painter: QPainter, option, widget=None) -> None:
         pts      = self._waypoints()
         selected = self.isSelected()
         col      = COL_LINE_SEL if selected else COL_LINE
 
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+
+        # ── Bridge gaps (painted before own line so 'over' line wins) ─
+        self._draw_bridges(painter)
 
         # ── Connector line(s) ────────────────────────────────────────
         pen = QPen(col)
@@ -302,9 +360,11 @@ class RelationshipGraphicsItem(QGraphicsItem):
         text_r  = QRectF(mid.x() - text_w / 2, mid.y() - text_h - 4,
                          text_w, text_h)
 
-        # White background so the name is readable over the connector line.
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(255, 255, 255, 200))
+        if self._relationship.name.strip():
+            painter.setBrush(QColor(255, 255, 255, 32))
+        else:
+            painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawRect(text_r)
 
         painter.setFont(name_font)
@@ -320,6 +380,14 @@ class RelationshipGraphicsItem(QGraphicsItem):
                        self._relationship.source_cardinality, col)
         self._draw_end(painter, pts[-1], pts[-2],
                        self._relationship.target_cardinality, col)
+
+        # ── Connection endpoint drag handles ─────────────────────────
+        painter.save()
+        painter.setPen(QPen(QColor("#7F8C8D"), 1))
+        painter.setBrush(QColor(255, 255, 255, 210))
+        painter.drawEllipse(pts[0],  4.0, 4.0)
+        painter.drawEllipse(pts[-1], 4.0, 4.0)
+        painter.restore()
 
     def _draw_end(self, painter: QPainter,
                   at: QPointF, toward: QPointF,

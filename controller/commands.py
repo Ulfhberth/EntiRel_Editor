@@ -160,6 +160,30 @@ class RemoveAttributeCommand(QUndoCommand):
             self._model.update_entity(entity)
 
 
+class ReorderAttributeCommand(QUndoCommand):
+    def __init__(self, model: ERDModel, entity_id: str,
+                 from_idx: int, to_idx: int):
+        super().__init__("Reorder Attribute")
+        self._model     = model
+        self._entity_id = entity_id
+        self._from_idx  = from_idx
+        self._to_idx    = to_idx
+
+    def redo(self):
+        entity = self._model.get_entity(self._entity_id)
+        if entity and 0 <= self._from_idx < len(entity.attributes):
+            attr = entity.attributes.pop(self._from_idx)
+            entity.attributes.insert(self._to_idx, attr)
+            self._model.update_entity(entity)
+
+    def undo(self):
+        entity = self._model.get_entity(self._entity_id)
+        if entity and 0 <= self._to_idx < len(entity.attributes):
+            attr = entity.attributes.pop(self._to_idx)
+            entity.attributes.insert(self._from_idx, attr)
+            self._model.update_entity(entity)
+
+
 # ──────────────────────────────────────────────────────────────────────
 # Relationship commands
 # ──────────────────────────────────────────────────────────────────────
