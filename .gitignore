@@ -24,3 +24,6 @@ AppDir/
 # OS
 .DS_Store
 Thumbs.db
+
+# Local sample/scratch projects
+Test/
