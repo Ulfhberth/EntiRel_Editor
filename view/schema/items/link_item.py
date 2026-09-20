@@ -1,6 +1,11 @@
 """
-LinkGraphicsItem — straight or angled (orthogonal) connector
+LinkGraphicsItem — straight, angled (orthogonal) or self-loop connector
 with crow's-foot notation.
+
+A Link whose source and target are the same TypeUsage (self link, LR-4 —
+the form the [[]] mechanism needs inside one Space, since DM-8 allows only
+one TypeUsage per Type there) is drawn as a loop off the box's right edge
+rather than as a degenerate zero-length line.
 """
 from __future__ import annotations
 
@@ -38,11 +43,19 @@ COL_LINE     = QColor("#2C3E50")
 COL_LINE_SEL = QColor("#E74C3C")
 COL_CARD     = QColor("#C0392B")
 COL_NAME     = QColor("#2C3E50")
+COL_LINK_TYPE = QColor("#7D3C98")
 
 # How far the angled elbow is offset from the midpoint when both
 # entities are nearly aligned on the same axis (prevents a zero-length
 # middle segment that would make the label invisible).
 _MIN_ELBOW_GAP = 20.0
+
+# Self-loop (LR-4) geometry: how far the loop reaches out from the box's
+# right edge, and how far its two ends sit above/below the box's centre.
+# The minimum keeps both crow's-foot markers apart on a one-field box.
+_LOOP_EXTENT       = 46.0
+_LOOP_MIN_HALF_GAP = 19.0
+_LOOP_HEIGHT_FRAC  = 0.20
 
 
 class LinkGraphicsItem(QGraphicsItem):
@@ -89,6 +102,11 @@ class LinkGraphicsItem(QGraphicsItem):
     @property
     def routing(self) -> str:
         return self._routing
+
+    @property
+    def is_self_link(self) -> bool:
+        """LR-4: source and target are the same TypeUsage."""
+        return self._link.source.id == self._link.target.id
 
     def update_link(self, link: Link, routing: Optional[str] = None) -> None:
         self._link = link
@@ -270,7 +288,26 @@ class LinkGraphicsItem(QGraphicsItem):
         oy = ( dx / length) * self._parallel_offset
         return [QPointF(p.x() + ox, p.y() + oy) for p in pts]
 
+    def _self_loop_points(self) -> List[QPointF]:
+        """LR-4: a rectangular loop off the right edge. The parallel offset
+        widens the loop instead of shifting it sideways, so several self
+        links on one TypeUsage nest rather than overlap."""
+        item = self._source_item
+        pos  = item.pos()
+        w    = self._vw(item)
+        h    = self._vh(item)
+        right = pos.x() + w
+        cy    = pos.y() + h / 2
+        half  = max(_LOOP_MIN_HALF_GAP, h * _LOOP_HEIGHT_FRAC)
+        top_y = cy - half
+        bot_y = cy + half
+        out_x = right + _LOOP_EXTENT + abs(self._parallel_offset)
+        return [QPointF(right, top_y), QPointF(out_x, top_y),
+                QPointF(out_x, bot_y), QPointF(right, bot_y)]
+
     def _waypoints(self) -> List[QPointF]:
+        if self.is_self_link:
+            return self._self_loop_points()   # offset already folded in
         if self._routing == "angled":
             pts = self._angled_points()
         else:
@@ -287,12 +324,15 @@ class LinkGraphicsItem(QGraphicsItem):
         xs  = [p.x() for p in pts]
         ys  = [p.y() for p in pts]
 
-        # Pad must be wide enough to contain the name label (which is
-        # centered at the line midpoint and can extend beyond the endpoints).
+        # Pad must be wide enough to contain the label block (name plus
+        # Verlinkungsart, RS-8), which is centered at the line midpoint and
+        # can extend beyond the endpoints.
         name_font = QFont("Arial", 8)
-        name_half = QFontMetrics(name_font).horizontalAdvance(
-            self._link.name) / 2 + 10
-        pad = max(70, name_half + 8)
+        type_font = QFont("Arial", 7)
+        fm_name, fm_type = QFontMetrics(name_font), QFontMetrics(type_font)
+        label_w = max(fm_name.horizontalAdvance(self._link.name),
+                      fm_type.horizontalAdvance(self._link_type_label()))
+        pad = max(70, (label_w + 18) if self.is_self_link else label_w / 2 + 18)
 
         return QRectF(
             min(xs) - pad, min(ys) - pad,
@@ -359,26 +399,7 @@ class LinkGraphicsItem(QGraphicsItem):
             mid = QPointF((pts[0].x() + pts[-1].x()) / 2,
                           (pts[0].y() + pts[-1].y()) / 2)
 
-        name_font = QFont("Arial", 8)
-        name_font.setItalic(True)
-        fm      = QFontMetrics(name_font)
-        text_w  = fm.horizontalAdvance(self._link.name) + 10
-        text_h  = fm.height()
-        text_r  = QRectF(mid.x() - text_w / 2, mid.y() - text_h - 4,
-                         text_w, text_h)
-
-        painter.setPen(Qt.PenStyle.NoPen)
-        if self._link.name.strip():
-            painter.setBrush(QColor(255, 255, 255, 32))
-        else:
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.drawRect(text_r)
-
-        painter.setFont(name_font)
-        painter.setPen(QPen(COL_NAME))
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.drawText(text_r, Qt.AlignmentFlag.AlignCenter,
-                         self._link.name)
+        self._draw_label(painter, mid, beside=self.is_self_link)
 
         # ── Cardinality markers ───────────────────────────────────────
         # The "toward" direction for each end is the next/previous waypoint,
@@ -395,6 +416,55 @@ class LinkGraphicsItem(QGraphicsItem):
         painter.drawEllipse(pts[0],  4.0, 4.0)
         painter.drawEllipse(pts[-1], 4.0, 4.0)
         painter.restore()
+
+    def _link_type_label(self) -> str:
+        """RS-8: the Verlinkungsart is shown in guillemets under the name,
+        the way a stereotype is. Empty when the Link carries none."""
+        link_type = (getattr(self._link, "link_type", "") or "").strip()
+        return f"«{link_type}»" if link_type else ""
+
+    def _draw_label(self, painter: QPainter, mid: QPointF,
+                    beside: bool = False) -> None:
+        """Name over Verlinkungsart, centered above the connector's
+        midpoint — or, for a self loop whose middle segment is vertical,
+        vertically centered just outside it (`beside`)."""
+        name      = self._link.name
+        type_text = self._link_type_label()
+        if not name.strip() and not type_text:
+            return
+
+        name_font = QFont("Arial", 8)
+        name_font.setItalic(True)
+        type_font = QFont("Arial", 7)
+        fm_name, fm_type = QFontMetrics(name_font), QFontMetrics(type_font)
+
+        name_h  = fm_name.height() if name.strip() else 0
+        type_h  = fm_type.height() if type_text else 0
+        block_w = max(fm_name.horizontalAdvance(name) if name.strip() else 0,
+                      fm_type.horizontalAdvance(type_text) if type_text else 0) + 10
+        block_h = name_h + type_h
+        if beside:
+            left = mid.x() + 8
+            top  = mid.y() - block_h / 2
+        else:
+            left = mid.x() - block_w / 2
+            top  = mid.y() - block_h - 4
+
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(255, 255, 255, 190))
+        painter.drawRect(QRectF(left, top, block_w, block_h))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+
+        if name.strip():
+            painter.setFont(name_font)
+            painter.setPen(QPen(COL_NAME))
+            painter.drawText(QRectF(left, top, block_w, name_h),
+                             Qt.AlignmentFlag.AlignCenter, name)
+        if type_text:
+            painter.setFont(type_font)
+            painter.setPen(QPen(COL_LINK_TYPE))
+            painter.drawText(QRectF(left, top + name_h, block_w, type_h),
+                             Qt.AlignmentFlag.AlignCenter, type_text)
 
     def _draw_end(self, painter: QPainter,
                   at: QPointF, toward: QPointF,

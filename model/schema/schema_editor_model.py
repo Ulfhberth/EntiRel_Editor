@@ -152,6 +152,15 @@ class SchemaEditorModel(QObject):
     def get_usages_for_type(self, type_id: str) -> List[TypeUsage]:
         return [u for u in self._schema.type_usages if u.type.id == type_id]
 
+    def get_usage_of_type_in_space(self, space_id: str, type_id: str) -> Optional[TypeUsage]:
+        """DM-8: a Type has at most one TypeUsage per Space."""
+        return self._schema.usage_of_type_in_space(space_id, type_id)
+
+    def is_type_used(self, type_id: str) -> bool:
+        """M-9: a Type outlives its TypeUsages, so deleting it from the
+        Type-Register is only safe while nothing instantiates it."""
+        return any(u.type.id == type_id for u in self._schema.type_usages)
+
     # ── Link (C-01.1) ────────────────────────────────────────────────
 
     def add_link(self, link: Link) -> None:

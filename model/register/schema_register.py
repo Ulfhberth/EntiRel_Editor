@@ -10,7 +10,8 @@ from typing import Dict, List, Optional
 
 from model.register import _yaml_io
 from model.register.element_id import new_element_id
-from model.register.types import Cardinality, ElementRef, FORMAT_VERSION
+from model.register.types import (Cardinality, DEFAULT_LINK_TYPE, ElementRef,
+                                   FORMAT_VERSION)
 
 
 @dataclass
@@ -48,7 +49,17 @@ class TypeUsage:
 
 @dataclass
 class Link:
-    """`cardinality` is the spec's single Link.cardinality field (the
+    """Endpoints are always TypeUsages, never Types (DM-4/W-3), and always
+    TypeUsages of the *same* Space (LR-1) — cross-Space connections are
+    SpaceRelations of the Kernstruktur instead (C-2). Several Links may
+    share one TypeUsage pair as long as they differ in `link_type`, `name`
+    or cardinality (LR-2), and source and target may be the same TypeUsage
+    (self link, LR-4).
+
+    `link_type` carries the Verlinkungsart (LR-3); its value set is still
+    open (OP-A), so any non-empty string is accepted.
+
+    `cardinality` is the spec's single Link.cardinality field (the
     constraint on the target end). `source_cardinality` is a documented,
     additive extension beyond the Schnittstellenbeschreibung — needed to
     keep the editor's familiar both-ends crow's-foot notation instead of
@@ -57,6 +68,7 @@ class Link:
     source:              ElementRef   = None   # TypeUsage
     target:              ElementRef   = None   # TypeUsage
     name:                str          = "relates_to"
+    link_type:           str          = DEFAULT_LINK_TYPE
     description:         str          = ""
     source_cardinality:  Cardinality  = field(default_factory=lambda: Cardinality(min=1, max=1))
     cardinality:         Cardinality  = field(default_factory=lambda: Cardinality(min=0, max="unbounded"))
@@ -84,6 +96,12 @@ class SchemaRegister:
 
     def usages_for_space(self, space_id: str) -> List[TypeUsage]:
         return [u for u in self.type_usages if u.space.id == space_id]
+
+    def usage_of_type_in_space(self, space_id: str, type_id: str) -> Optional[TypeUsage]:
+        """DM-8: at most one TypeUsage per Type per Space, so this is a
+        lookup, not a list."""
+        return next((u for u in self.type_usages
+                     if u.space.id == space_id and u.type.id == type_id), None)
 
     def links_for_usage(self, usage_id: str) -> List[Link]:
         return [l for l in self.links
@@ -145,7 +163,7 @@ def _type_usage_from_dict(d: dict) -> TypeUsage:
 def _link_to_dict(l: Link) -> dict:
     return {
         "id": l.id, "source": _ref_to_dict(l.source), "target": _ref_to_dict(l.target),
-        "name": l.name, "description": l.description,
+        "name": l.name, "linkType": l.link_type, "description": l.description,
         "sourceCardinality": _cardinality_to_dict(l.source_cardinality),
         "cardinality": _cardinality_to_dict(l.cardinality),
         "crossSpace": l.cross_space,
@@ -154,7 +172,9 @@ def _link_to_dict(l: Link) -> dict:
 
 def _link_from_dict(d: dict) -> Link:
     return Link(id=d["id"], source=_ref_from_dict(d["source"]), target=_ref_from_dict(d["target"]),
-                name=d.get("name", ""), description=d.get("description", ""),
+                name=d.get("name", ""),
+                link_type=d.get("linkType", DEFAULT_LINK_TYPE),
+                description=d.get("description", ""),
                 source_cardinality=_cardinality_from_dict(
                     d.get("sourceCardinality", {"min": 1, "max": 1})),
                 cardinality=_cardinality_from_dict(

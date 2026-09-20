@@ -43,7 +43,7 @@ class SchemaPane(QWidget):
         right.addLayout(body, 1)
 
         counts = QHBoxLayout()
-        self._lbl_counts = QLabel("Types: 0   Links: 0")
+        self._lbl_counts = QLabel("TypeUsages: 0   Links: 0")
         counts.addWidget(self._lbl_counts)
         counts.addStretch()
         right.addLayout(counts)
@@ -94,8 +94,10 @@ class SchemaPane(QWidget):
         self._tb_link.setChecked(mode == SchemaToolMode.ADD_LINK)
         self.canvas.set_tool_mode(mode)
 
-    def update_counts(self, types: int, links: int) -> None:
-        self._lbl_counts.setText(f"Types: {types}   Links: {links}")
+    def update_counts(self, type_usages: int, links: int) -> None:
+        """RS-9: counts of *this* Space — TypeUsages, not Types, since a
+        Type may be instantiated in several Spaces (M-9)."""
+        self._lbl_counts.setText(f"TypeUsages: {type_usages}   Links: {links}")
 
     def set_status(self, msg: str) -> None:
         self._status_callback(msg)

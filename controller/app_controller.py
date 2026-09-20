@@ -1,6 +1,8 @@
 """
-AppController — top-level orchestrator. Owns the one permanent
-KernstrukturController (tab 0) and manages the lifecycle of one
+AppController — top-level orchestrator. Owns the two permanent controllers
+— KernstrukturController (tab 0) and TypeRegisterController (tab 1, the
+Type-Register on its own, usable with no Space open at all) — and manages
+the lifecycle of one
 SchemaEditorController per open Space tab: opens (and focuses) a tab on
 double-click of the Space's box in the Kernstruktur canvas, closes it when
 the Space is deleted, and updates its label when the Space is renamed. A
@@ -23,9 +25,11 @@ from PyQt6.QtWidgets import QMessageBox
 from model.schema.schema_editor_model import SchemaEditorModel
 from view.app_window import AppWindow
 from view.kernstruktur.pane import KernstrukturPane
+from view.typeregister.pane import TypeRegisterPane
 from view.schema_pane import SchemaPane
 from controller.kernstruktur_controller import KernstrukturController
 from controller.schema_editor_controller import SchemaEditorController
+from controller.type_register_controller import TypeRegisterController
 
 
 class AppController:
@@ -43,6 +47,13 @@ class AppController:
         view.add_kernstruktur_tab(self._kernstruktur_pane)
         self._kernstruktur_pane.canvas.space_double_clicked.connect(
             self._on_space_double_clicked)
+
+        # Permanent tab 1 — added before any Space tab, so Space tabs keep
+        # starting after the two fixed ones.
+        self._type_register_pane = TypeRegisterPane(status_callback=view.set_status)
+        self._type_register_ctrl = TypeRegisterController(
+            model, self._type_register_pane, undo)
+        view.add_type_register_tab(self._type_register_pane)
 
         model.space_removed.connect(self._on_space_removed)
         model.space_changed.connect(self._on_space_changed)
@@ -125,8 +136,12 @@ class AppController:
     # ── PNG export (renders whichever tab is active) ────────────────────
 
     def _do_export_png(self) -> None:
+        """GF-5 renders the *active* tab — which only works for a diagram.
+        The Type-Register tab has no canvas, so there is nothing to export."""
         pane = self._view.active_pane
-        if pane is None:
+        if pane is None or getattr(pane, "canvas", None) is None:
+            self._view.set_status(
+                "PNG export applies to a diagram tab (Kernstruktur or a Space).")
             return
         path = self._view.get_export_path()
         if not path:

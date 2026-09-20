@@ -3,6 +3,10 @@ C-04 Schema-Validator — Prüfung des Registerpaares auf formale Gültigkeit
 und innere Konsistenz (Metaschema-Struktur, referenzielle Integrität,
 Eindeutigkeit, Redundanzkonsistenz, Raumgrenzen, Dokumentationspflicht).
 Seiteneffektfrei (R-04.5): liest beide Register, verändert sie nicht.
+
+Bewusst *kein* Prüfcode: mehrere Links zwischen demselben TypeUsage-Paar
+sind ausdrücklich erlaubt (LR-2) und lösen kein Finding aus — ebenso wenig
+wie ein Selbstlink (LR-4) oder eine unbekannte Verlinkungsart (LR-3/OP-A).
 """
 from __future__ import annotations
 
@@ -119,6 +123,21 @@ def validate(schema: SchemaRegister, types: TypeRegister,
             if key and key in seen:
                 add("IDT-002", "F", t.id, t.name, f"Duplicate type name '{t.name}'{scope}.")
             seen[key] = t
+
+    # ── DUP: one TypeUsage per Type per Space (DM-8) ───────────────────
+    #    Two TypeUsages of the same Type in one Space make every Link
+    #    endpoint in that Space ambiguous, so this is a class-F error.
+    for space_id, usages in usages_by_space.items():
+        space = space_ids.get(space_id)
+        scope = f" in space '{space.name}'" if space else ""
+        seen_type_ids: Dict[str, object] = {}
+        for u in usages:
+            if u.type.id in seen_type_ids:
+                t = type_ids.get(u.type.id)
+                add("DUP-001", "F", u.id, u.type.name,
+                    f"Type '{t.name if t else u.type.id}' already has a "
+                    f"TypeUsage{scope}; at most one is allowed (DM-8).")
+            seen_type_ids[u.type.id] = u
 
     # ── REF: referential integrity (R-01.12) ───────────────────────────
     for u in schema.type_usages:

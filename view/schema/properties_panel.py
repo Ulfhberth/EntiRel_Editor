@@ -20,7 +20,8 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtCore import QEvent, Qt, pyqtSignal
 from PyQt6.QtGui  import QFont, QColor
 
-from model.schema.elements import DataType, Field, Link, TypeDefinition
+from model.schema.elements import (DataType, Field, Link, TypeDefinition,
+                                    LINK_TYPE_SUGGESTIONS)
 from view.schema.cardinality_display import CARDINALITY_LABELS, cardinality_to_label
 
 DATA_TYPES = [dt.value for dt in DataType]
@@ -39,6 +40,7 @@ class SchemaPropertiesPanel(QWidget):
     field_changed              = pyqtSignal(str, str,           # type_id, field_id
                                             str, str, str, bool) # name, description, dataType, required
     link_name_changed          = pyqtSignal(str, str)           # link_id, new_name
+    link_type_changed          = pyqtSignal(str, str)           # link_id, new_link_type
     link_description_changed   = pyqtSignal(str, str)           # link_id, new_description
     link_cardinality_changed   = pyqtSignal(str, str, str)      # link_id, source_label, target_label
     link_routing_changed       = pyqtSignal(str, str)           # link_id, routing
@@ -85,6 +87,11 @@ class SchemaPropertiesPanel(QWidget):
         row.addWidget(self._type_name)
         gl.addLayout(row)
 
+        self._type_scope = QLabel()
+        self._type_scope.setWordWrap(True)
+        self._type_scope.setStyleSheet("color: #7F8C8D; font-style: italic;")
+        gl.addWidget(self._type_scope)
+
         gl.addWidget(QLabel("Description:"))
         self._type_description = QTextEdit()
         self._type_description.setFixedHeight(50)
@@ -130,6 +137,16 @@ class SchemaPropertiesPanel(QWidget):
         rn.addWidget(self._link_name)
         rl.addLayout(rn)
 
+        rt_row = QHBoxLayout()
+        rt_row.addWidget(QLabel("Link type:"))
+        self._link_type = QComboBox()
+        self._link_type.setEditable(True)   # OP-A: suggestions, not a closed set
+        self._link_type.addItems(LINK_TYPE_SUGGESTIONS)
+        self._link_type.lineEdit().editingFinished.connect(self._emit_link_type)
+        self._link_type.activated.connect(lambda _: self._emit_link_type())
+        rt_row.addWidget(self._link_type)
+        rl.addLayout(rt_row)
+
         rl.addWidget(QLabel("Description:"))
         self._link_description = QTextEdit()
         self._link_description.setFixedHeight(50)
@@ -148,7 +165,7 @@ class SchemaPropertiesPanel(QWidget):
         rt.addWidget(QLabel("Target:"))
         self._tgt_card = QComboBox()
         self._tgt_card.addItems(CARDINALITY_LABELS)
-        self._tgt_card.setCurrentText("N")
+        self._tgt_card.setCurrentText("0..N")   # RS-5 default
         self._tgt_card.currentTextChanged.connect(self._emit_cardinality)
         rt.addWidget(self._tgt_card)
         rl.addLayout(rt)
@@ -193,11 +210,18 @@ class SchemaPropertiesPanel(QWidget):
         self._grp_field.setVisible(False)
         self._grp_link.setVisible(False)
 
-    def show_type(self, type_def: TypeDefinition) -> None:
+    def show_type(self, type_def: TypeDefinition, space_count: int = 1) -> None:
+        """`space_count` is how many Spaces instantiate this Type. Since
+        M-9 a Type is shared between Spaces, so RS-2's "changes affect all
+        TypeUsages of this Type" needs to be visible before editing."""
         self._type = type_def
         self._link = None
         self._updating = True
 
+        self._type_scope.setText(
+            "Shared Type — edits apply to all "
+            f"{space_count} Spaces using it (RS-2)." if space_count > 1
+            else "Used in this Space only.")
         self._type_name.setText(type_def.name)
         self._type_description.setPlainText(type_def.description)
         self._field_table.setRowCount(0)
@@ -215,6 +239,7 @@ class SchemaPropertiesPanel(QWidget):
         self._updating = True
 
         self._link_name.setText(link.name)
+        self._link_type.setCurrentText(link.link_type)
         self._link_description.setPlainText(link.description)
         self._src_card.setCurrentText(cardinality_to_label(link.source_cardinality))
         self._tgt_card.setCurrentText(cardinality_to_label(link.cardinality))
@@ -330,6 +355,13 @@ class SchemaPropertiesPanel(QWidget):
         name = self._link_name.text().strip()
         if name != self._link.name:
             self.link_name_changed.emit(self._link.id, name)
+
+    def _emit_link_type(self) -> None:
+        if self._updating or not self._link:
+            return
+        link_type = self._link_type.currentText().strip()
+        if link_type and link_type != self._link.link_type:
+            self.link_type_changed.emit(self._link.id, link_type)
 
     def _emit_link_description(self) -> None:
         if self._updating or not self._link:

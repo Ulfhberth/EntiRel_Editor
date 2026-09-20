@@ -12,6 +12,25 @@ from typing import List, Optional, Union
 
 FORMAT_VERSION = "1.0"
 
+# Verlinkungsarten (LR-3). OP-A is still open — the relationship between
+# this list and Schicht 0's global link vocabulary (S-9, Cap <= 8) has not
+# been decided — so these are *suggestions* offered in the UI, not a closed
+# value set: a Link.link_type may hold any non-empty string and C-04
+# deliberately raises no finding for an unlisted one. Replace this tuple
+# once OP-A is settled.
+LINK_TYPE_SUGGESTIONS = (
+    "references",
+    "contains",
+    "dependsOn",
+    "describes",
+    "derivedFrom",
+    "partOf",
+    "relatedTo",
+    "succeeds",
+)
+
+DEFAULT_LINK_TYPE = LINK_TYPE_SUGGESTIONS[0]
+
 
 class DataType(str, Enum):
     TEXT        = "text"

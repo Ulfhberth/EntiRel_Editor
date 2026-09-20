@@ -1,7 +1,10 @@
 """
-AppWindow — top-level Qt shell. Hosts the permanent Kernstruktur-Editor tab
-(C-03.1, "the main diagram") plus one dynamically managed Schema-Editor tab
-(C-03.2) per open Space; shared menu, toolbar and statusbar. Does NOT know
+AppWindow — top-level Qt shell. Hosts two permanent tabs — the
+Kernstruktur-Editor (C-03.1, "the main diagram") and the Type-Register
+(C-01.2, Types independently of any Space) — plus one dynamically managed
+Schema-Editor tab (C-03.2) per open Space; shared menu, toolbar and
+statusbar. Not every tab is a diagram: the Type-Register tab has no canvas,
+so the zoom/snap/delete routing below asks for one instead of assuming it. Does NOT know
 about the model — tab *lifecycle* (which Space gets a tab, when) is
 AppController's job; this class only knows how to add/remove/rename/focus
 tabs and how to route the shared toolbar to whichever tab is active.
@@ -134,6 +137,14 @@ class AppWindow(QMainWindow):
         self._tab_space_ids.append(None)
         self._tabs.tabBar().setTabButton(0, QTabBar.ButtonPosition.RightSide, None)
 
+    def add_type_register_tab(self, pane) -> None:
+        """Permanent tab 1, added before any Space tab exists, so the
+        index bookkeeping below stays a plain append."""
+        index = self._tabs.addTab(pane, "Type-Register")
+        self._tab_space_ids.append(None)
+        self._tabs.tabBar().setTabButton(
+            index, QTabBar.ButtonPosition.RightSide, None)
+
     def add_space_tab(self, space_id: str, title: str, pane) -> int:
         index = self._tabs.addTab(pane, title)
         self._tab_space_ids.append(space_id)
@@ -183,38 +194,56 @@ class AppWindow(QMainWindow):
     def kernstruktur_pane(self):
         return self._tabs.widget(0)
 
+    @staticmethod
+    def _canvas_of(pane):
+        """Not every tab is a diagram — the Type-Register tab has no canvas,
+        so zoom, snap and grid size simply do not apply there."""
+        return getattr(pane, "canvas", None) if pane is not None else None
+
     def _on_active_canvas(self, fn) -> None:
-        pane = self.active_pane
-        if pane is not None:
-            fn(pane.canvas)
+        canvas = self._canvas_of(self.active_pane)
+        if canvas is not None:
+            fn(canvas)
 
     def _delete_on_active_pane(self) -> None:
         pane = self.active_pane
-        if pane is not None:
-            pane.canvas.delete_requested.emit()
-
-    def _on_current_changed(self, _index: int) -> None:
-        pane = self.active_pane
         if pane is None:
             return
+        own_delete = getattr(pane, "delete_requested", None)
+        if own_delete is not None:
+            own_delete.emit()      # non-diagram tab handles Del itself
+            return
+        canvas = self._canvas_of(pane)
+        if canvas is not None:
+            canvas.delete_requested.emit()
+
+    def _on_current_changed(self, _index: int) -> None:
+        canvas = self._canvas_of(self.active_pane)
+        has_canvas = canvas is not None
+        for act in (self.act_zoom_in, self.act_zoom_out, self.act_zoom_fit,
+                    self.act_zoom_reset, self.act_snap_grid):
+            act.setEnabled(has_canvas)
+        self._grid_size_combo.setEnabled(has_canvas)
+        if not has_canvas:
+            return
         self.act_snap_grid.blockSignals(True)
-        self.act_snap_grid.setChecked(pane.canvas.snap_enabled)
+        self.act_snap_grid.setChecked(canvas.snap_enabled)
         self.act_snap_grid.blockSignals(False)
 
     def _on_snap_toggled(self, enabled: bool) -> None:
-        pane = self.active_pane
-        if pane is None:
+        canvas = self._canvas_of(self.active_pane)
+        if canvas is None:
             return
-        pane.canvas.set_snap(enabled, self.selected_grid_size)
+        canvas.set_snap(enabled, self.selected_grid_size)
         self.set_status(
             f"Snap to grid {'on' if enabled else 'off'}"
             + (f" ({self.selected_grid_size} px)" if enabled else "")
         )
 
     def _on_grid_size_changed(self, _index: int) -> None:
-        pane = self.active_pane
-        if pane is not None and self.act_snap_grid.isChecked():
-            pane.canvas.set_snap(True, self.selected_grid_size)
+        canvas = self._canvas_of(self.active_pane)
+        if canvas is not None and self.act_snap_grid.isChecked():
+            canvas.set_snap(True, self.selected_grid_size)
             self.set_status(f"Grid size: {self.selected_grid_size} px")
 
     # ── Controller-facing helpers ─────────────────────────────────────
@@ -284,6 +313,7 @@ class AppWindow(QMainWindow):
             "for the data-core Schema-Register and Type-Register, built with PyQt6.</p>"
             "<hr>"
             "<b>Tabs:</b> Kernstruktur (Spaces/Relations, always open) · "
+            "Type-Register (Types independently of Spaces, always open) · "
             "one Schema-Editor tab per Space<br><br>"
             "<b>Keyboard shortcuts</b><br>"
             "<table>"

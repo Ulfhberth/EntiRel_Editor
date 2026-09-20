@@ -135,10 +135,10 @@ class SchemaCanvas(BaseCanvas):
                 if self._link_source is None:
                     self._link_source = hit.usage_id
                     hit.setOpacity(0.6)
-                elif self._link_source != hit.usage_id:
-                    self.add_link_requested.emit(self._link_source, hit.usage_id)
-                    self._cancel_link_drawing()
                 else:
+                    # Clicking the same box again is a self link (LR-4), not
+                    # a cancellation — Esc cancels.
+                    self.add_link_requested.emit(self._link_source, hit.usage_id)
                     self._cancel_link_drawing()
             else:
                 self._cancel_link_drawing()
@@ -341,6 +341,8 @@ class SchemaCanvas(BaseCanvas):
         a connection endpoint, else (None, None)."""
         r2 = _HANDLE_HIT_RADIUS ** 2
         for link_item in self._link_items.values():
+            if link_item.is_self_link:
+                continue   # a loop has no spread-order to drag (LR-4)
             pts = link_item._waypoints()
             if not pts:
                 continue
@@ -500,16 +502,23 @@ class SchemaCanvas(BaseCanvas):
             link_item.set_bridge_points([])
             link_item.setZValue(0)
 
+        _SELF_LOOP_SPACING = 16
+
         pair_groups: Dict[frozenset, list] = defaultdict(list)
         for link_id, link_item in self._link_items.items():
             link = link_item.link
             pair_groups[frozenset({link.source.id, link.target.id})].append(link_id)
 
-        for link_ids in pair_groups.values():
+        for pair, link_ids in pair_groups.items():
             link_ids = sorted(link_ids)
             n = len(link_ids)
+            # A self-link group's "pair" is a single usage id (LR-4): its
+            # loops nest outward from the box, so the offset grows from 0
+            # instead of straddling the connector's centre line.
+            self_group = len(pair) == 1
             for i, link_id in enumerate(link_ids):
-                offset = (i - (n - 1) / 2.0) * _PARALLEL_SPACING
+                offset = (i * _SELF_LOOP_SPACING if self_group
+                          else (i - (n - 1) / 2.0) * _PARALLEL_SPACING)
                 self._link_items[link_id].set_parallel_offset(offset)
 
         # ── 6. Crossing bridge detection ──────────────────────────────

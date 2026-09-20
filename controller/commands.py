@@ -38,6 +38,10 @@ class CreateTypeCommand(QUndoCommand):
 
 
 class DeleteTypeCommand(QUndoCommand):
+    """Removes a TypeDefinition from the Type-Register (C-01.2). Never a
+    side effect of removing a TypeUsage (M-9) — the controller only pushes
+    this for a Type no Space instantiates any more."""
+
     def __init__(self, model: SchemaEditorModel, type_id: str):
         t = model.get_type(type_id)
         super().__init__(f"Delete Type '{t.name if t else type_id}'")
@@ -255,6 +259,11 @@ class AddTypeUsageCommand(QUndoCommand):
 
 
 class RemoveTypeUsageCommand(QUndoCommand):
+    """DM-5/M-9: removes only the instantiation of a Type in this Space.
+    The TypeDefinition stays in the Type-Register and remains available to
+    other Spaces — deleting it is a separate, explicit act
+    (DeleteTypeCommand, only while unused)."""
+
     def __init__(self, model: SchemaEditorModel, usage_id: str):
         super().__init__("Remove Type from Space")
         self._model    = model
@@ -307,9 +316,14 @@ class DeleteLinkCommand(QUndoCommand):
 
 
 class EditLinkCommand(QUndoCommand):
+    """Name, Verlinkungsart (LR-3), description and both cardinalities
+    (W-4) in one step — these are exactly the traits several Links between
+    one TypeUsage pair are told apart by (LR-2)."""
+
     def __init__(self, model: SchemaEditorModel, link_id: str,
                  name: str, description: str,
-                 source_cardinality, cardinality):
+                 source_cardinality, cardinality,
+                 link_type: Optional[str] = None):
         super().__init__(f"Edit Link '{name}'")
         self._model   = model
         self._link_id = link_id
@@ -321,6 +335,8 @@ class EditLinkCommand(QUndoCommand):
             self._new.name, self._new.description = name, description
             self._new.source_cardinality = deepcopy(source_cardinality)
             self._new.cardinality        = deepcopy(cardinality)
+            if link_type is not None:
+                self._new.link_type = link_type
 
     def redo(self):
         self._apply(self._new)
