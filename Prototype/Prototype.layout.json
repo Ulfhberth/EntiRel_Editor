@@ -1,0 +1,81 @@
+{
+  "entries": {
+    "06GBXQXRM8P2Q158PHQ67DDA70": {
+      "position": {
+        "x": -80.0,
+        "y": 20.0
+      },
+      "routing": "straight"
+    },
+    "06GBXR559A0FKXABE6PKB5NHB8": {
+      "position": {
+        "x": -80.0,
+        "y": -240.0
+      },
+      "routing": "straight"
+    },
+    "06GBXS48D3QBJKSMNDB4D96478": {
+      "position": {
+        "x": -76.0,
+        "y": -289.0
+      },
+      "routing": "straight"
+    },
+    "06GBXS76G54GDJPN70541A8HWW": {
+      "position": {
+        "x": -80.0,
+        "y": -20.0
+      },
+      "routing": "straight"
+    },
+    "06GBXTTJ2ATWBG5VDW8MV2VB68": {
+      "position": {
+        "x": -140.0,
+        "y": -221.0
+      },
+      "routing": "straight"
+    },
+    "06GBXTTT09J6H04AFVSBY5MXVG": {
+      "position": {
+        "x": -140.0,
+        "y": 20.0
+      },
+      "routing": "straight"
+    },
+    "06GBXV0NGB62JE8NHRM2HJJ49M": {
+      "position": {
+        "x": -133.0,
+        "y": -94.0
+      },
+      "routing": "straight"
+    },
+    "06GBXP4W4TR35BRSD4VNCHVR3R": {
+      "position": {
+        "x": 776.6945964999722,
+        "y": -238.02243660164348
+      },
+      "routing": "straight"
+    },
+    "06GBXP52MGFMW8W5MJRFNV9P98": {
+      "position": {
+        "x": 599.2679189873537,
+        "y": -25.42141515180583
+      },
+      "routing": "straight"
+    },
+    "06GBXP58P1FBVXJYNPVMA0F77G": {
+      "position": {
+        "x": 920.8071671983947,
+        "y": -27.500771042812083
+      },
+      "routing": "straight"
+    },
+    "06GBXPAEVWTE6PGDQS4WF6QWD0": {
+      "position": {
+        "x": 783.397266477726,
+        "y": 225.3937588816164
+      },
+      "routing": "straight"
+    }
+  }
+}

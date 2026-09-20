@@ -1,0 +1,159 @@
+formatVersion: '1.0'
+contentHash: cb2cb4e97927d6a53351d2ac79c995dc0c0ef5a3010e489fad256c412a46ac92
+spaces:
+  - id: 06GBXP4W4TR35BRSD4VNCHVR3R
+    name: MainCore
+    description: ''
+    attributes: {}
+  - id: 06GBXP52MGFMW8W5MJRFNV9P98
+    name: Project_1
+    description: ''
+    attributes: {}
+  - id: 06GBXP58P1FBVXJYNPVMA0F77G
+    name: Project_2
+    description: ''
+    attributes: {}
+  - id: 06GBXPAEVWTE6PGDQS4WF6QWD0
+    name: TaskManagement
+    description: ''
+    attributes: {}
+spaceRelations:
+  - id: 06GBXPC2C19BWAD5RGKA9RDG6W
+    source:
+      id: 06GBXPAEVWTE6PGDQS4WF6QWD0
+      name: TaskManagement
+    target:
+      id: 06GBXP52MGFMW8W5MJRFNV9P98
+      name: Project_1
+    name: DependsOn
+    description: ''
+    direction: sourceToTarget
+  - id: 06GBXPCAXW605QRAGESSWMYASR
+    source:
+      id: 06GBXPAEVWTE6PGDQS4WF6QWD0
+      name: TaskManagement
+    target:
+      id: 06GBXP58P1FBVXJYNPVMA0F77G
+      name: Project_2
+    name: DependsOn
+    description: ''
+    direction: sourceToTarget
+  - id: 06GBXPCVQ8JXKPFRE8SGX5QN4C
+    source:
+      id: 06GBXP52MGFMW8W5MJRFNV9P98
+      name: Project_1
+    target:
+      id: 06GBXP4W4TR35BRSD4VNCHVR3R
+      name: MainCore
+    name: DependsOn
+    description: ''
+    direction: sourceToTarget
+  - id: 06GBXPCZNA09R3EV0PA2XWJ7G4
+    source:
+      id: 06GBXP58P1FBVXJYNPVMA0F77G
+      name: Project_2
+    target:
+      id: 06GBXP4W4TR35BRSD4VNCHVR3R
+      name: MainCore
+    name: DependsOn
+    description: ''
+    direction: sourceToTarget
+typeUsages:
+  - id: 06GBXQXRM8P2Q158PHQ67DDA70
+    space:
+      id: 06GBXP4W4TR35BRSD4VNCHVR3R
+      name: MainCore
+    type:
+      id: 06GBXQXRMBJYDMF1QN8DXJTXYC
+      name: Theme
+  - id: 06GBXR559A0FKXABE6PKB5NHB8
+    space:
+      id: 06GBXP4W4TR35BRSD4VNCHVR3R
+      name: MainCore
+    type:
+      id: 06GBXR5599VE1FB59RPRSVT5C8
+      name: ExpertiseDomain
+  - id: 06GBXS48D3QBJKSMNDB4D96478
+    space:
+      id: 06GBXP52MGFMW8W5MJRFNV9P98
+      name: Project_1
+    type:
+      id: 06GBXS48D3B17XVRWJVJ6WA724
+      name: Goal
+  - id: 06GBXS76G54GDJPN70541A8HWW
+    space:
+      id: 06GBXP52MGFMW8W5MJRFNV9P98
+      name: Project_1
+    type:
+      id: 06GBXS76G629K8424S30Q3R140
+      name: Stategy
+  - id: 06GBXTTJ2ATWBG5VDW8MV2VB68
+    space:
+      id: 06GBXP58P1FBVXJYNPVMA0F77G
+      name: Project_2
+    type:
+      id: 06GBXTTJ2ARHS7MFRN59QX8TV8
+      name: Goal
+  - id: 06GBXTTT09J6H04AFVSBY5MXVG
+    space:
+      id: 06GBXP58P1FBVXJYNPVMA0F77G
+      name: Project_2
+    type:
+      id: 06GBXTTT0ANCJG3XVV4W9E5RMG
+      name: Strategy
+  - id: 06GBXV0NGB62JE8NHRM2HJJ49M
+    space:
+      id: 06GBXPAEVWTE6PGDQS4WF6QWD0
+      name: TaskManagement
+    type:
+      id: 06GBXV0NG95AHMBCY7XR323GT8
+      name: Task
+links:
+  - id: 06GBXRC4DECE23AXGWY4Y5X844
+    source:
+      id: 06GBXQXRM8P2Q158PHQ67DDA70
+      name: Theme
+    target:
+      id: 06GBXR559A0FKXABE6PKB5NHB8
+      name: ExpertiseDomain
+    name: Theme_to_ExpertiseDomain
+    description: ''
+    sourceCardinality:
+      min: 0
+      max: unbounded
+    cardinality:
+      min: 0
+      max: unbounded
+    crossSpace: false
+  - id: 06GBXSCJ237TFAEEPCSMTC76ZR
+    source:
+      id: 06GBXS76G54GDJPN70541A8HWW
+      name: Stategy
+    target:
+      id: 06GBXS48D3QBJKSMNDB4D96478
+      name: Goal
+    name: Stategy_to_Goal
+    description: ''
+    sourceCardinality:
+      min: 1
+      max: 1
+    cardinality:
+      min: 0
+      max: unbounded
+    crossSpace: false
+  - id: 06GBXTXSMA2312EP4CZVDJKDZC
+    source:
+      id: 06GBXTTT09J6H04AFVSBY5MXVG
+      name: Strategy
+    target:
+      id: 06GBXTTJ2ATWBG5VDW8MV2VB68
+      name: Goal
+    name: Strategy_to_Goal
+    description: ''
+    sourceCardinality:
+      min: 1
+      max: 1
+    cardinality:
+      min: 0
+      max: unbounded
+    crossSpace: false

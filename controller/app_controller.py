@@ -1,12 +1,12 @@
 """
 AppController — top-level orchestrator. Owns the one permanent
 KernstrukturController (tab 0) and manages the lifecycle of one
-SchemaEditorController per open Space tab: opens a tab when a Space is
-created, closes it when the Space is deleted, updates its label when the
-Space is renamed, and reopens/refocuses it on double-click of the Space's
-box in the Kernstruktur canvas. A tab's ✕ button hides it without touching
-the Space's data — closing and reopening both go through the same
-open/close primitives.
+SchemaEditorController per open Space tab: opens (and focuses) a tab on
+double-click of the Space's box in the Kernstruktur canvas, closes it when
+the Space is deleted, and updates its label when the Space is renamed. A
+newly created Space gets no tab until it is double-clicked. A tab's ✕
+button hides it without touching the Space's data — closing and reopening
+both go through the same open/close primitives.
 
 Also centralizes what would otherwise be per-controller duplication:
 the shared QUndoStack's state → toolbar wiring (one stack for the whole
@@ -44,7 +44,6 @@ class AppController:
         self._kernstruktur_pane.canvas.space_double_clicked.connect(
             self._on_space_double_clicked)
 
-        model.space_added.connect(self._on_space_added)
         model.space_removed.connect(self._on_space_removed)
         model.space_changed.connect(self._on_space_changed)
         model.model_cleared.connect(self._on_model_cleared)
@@ -75,9 +74,6 @@ class AppController:
             controller.teardown()
         if self._view.is_space_tab_open(space_id):
             self._view.remove_space_tab(space_id)
-
-    def _on_space_added(self, space_id: str) -> None:
-        self._open_space_tab(space_id)
 
     def _on_space_removed(self, space_id: str) -> None:
         self._close_space_tab(space_id)

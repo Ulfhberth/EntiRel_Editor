@@ -1,0 +1,121 @@
+formatVersion: '1.0'
+contentHash: ec3e74748a2174bb7f881786cab455624ed7b10ec650c00c6590022be34b1f6f
+types:
+  - id: 06GBXQXRMBJYDMF1QN8DXJTXYC
+    name: Theme
+    description: ''
+    fields:
+      - id: 06GBXQYEDCATJN9R81RQ03N8E4
+        name: id
+        description: ''
+        dataType: integer
+        required: true
+        constraints: []
+      - id: 06GBXQYN1D5D5KP1RPH2G32NRW
+        name: Name
+        description: ''
+        dataType: text
+        required: false
+        constraints: []
+      - id: 06GBXR0MPARBQQ0HHDVGRG176C
+        name: UpdatedBy
+        description: ''
+        dataType: date
+        required: false
+        constraints: []
+  - id: 06GBXR5599VE1FB59RPRSVT5C8
+    name: ExpertiseDomain
+    description: ''
+    fields:
+      - id: 06GBXR5S5C9771T59R0WBNBTKW
+        name: id
+        description: ''
+        dataType: integer
+        required: true
+        constraints: []
+      - id: 06GBXR5TSAE7JTAQQ2PBGVPFZ4
+        name: Name
+        description: ''
+        dataType: text
+        required: false
+        constraints: []
+  - id: 06GBXS48D3B17XVRWJVJ6WA724
+    name: Goal
+    description: ''
+    fields:
+      - id: 06GBXS5XQ6ZRYSQA95YW1EZVJ8
+        name: id
+        description: ''
+        dataType: integer
+        required: true
+        constraints: []
+      - id: 06GBXS5YC6E6EAB9CJ7H4W1RD0
+        name: Name
+        description: ''
+        dataType: text
+        required: false
+        constraints: []
+  - id: 06GBXS76G629K8424S30Q3R140
+    name: Stategy
+    description: ''
+    fields:
+      - id: 06GBXSB2NAHA52EK8FHHR29CNW
+        name: id
+        description: ''
+        dataType: integer
+        required: true
+        constraints: []
+      - id: 06GBXSB3A4ZN9J7R4GF8906SE8
+        name: Name
+        description: ''
+        dataType: text
+        required: false
+        constraints: []
+  - id: 06GBXTTJ2ARHS7MFRN59QX8TV8
+    name: Goal
+    description: ''
+    fields:
+      - id: 06GBXTVQ2ETG4HAQKBNXXRBJZ8
+        name: id
+        description: ''
+        dataType: integer
+        required: true
+        constraints: []
+      - id: 06GBXTVQPDJP4DA4F5ZC2JTZY8
+        name: Name
+        description: ''
+        dataType: text
+        required: false
+        constraints: []
+  - id: 06GBXTTT0ANCJG3XVV4W9E5RMG
+    name: Strategy
+    description: ''
+    fields:
+      - id: 06GBXTWZ1F1CS5BF5NST93MT9R
+        name: id
+        description: ''
+        dataType: integer
+        required: true
+        constraints: []
+      - id: 06GBXTWZREPZKP9MXG7T70M77G
+        name: Name
+        description: ''
+        dataType: text
+        required: false
+        constraints: []
+  - id: 06GBXV0NG95AHMBCY7XR323GT8
+    name: Task
+    description: ''
+    fields:
+      - id: 06GBXV1EAFDQG7A5BEXPBP4FT8
+        name: id
+        description: ''
+        dataType: integer
+        required: true
+        constraints: []
+      - id: 06GBXV1EXFK6AMXGDS9X8DZX1G
+        name: Name
+        description: ''
+        dataType: text
+        required: false
+        constraints: []

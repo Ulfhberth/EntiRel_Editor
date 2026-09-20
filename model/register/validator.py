@@ -96,9 +96,29 @@ def validate(schema: SchemaRegister, types: TypeRegister,
             seen[key] = it
 
     check_name_dupes(schema.spaces, "space")
-    check_name_dupes(types.types, "type")
     for t in types.types:
         check_name_dupes(t.fields, "field", f" in type '{t.name}'")
+
+    # ── IDT: type name uniqueness per space (R-01.13 — the Type-Register
+    #    itself carries no space info, so the same type name is allowed to
+    #    exist in different spaces; only a collision within one space,
+    #    seen via TypeUsage, is ambiguous) ──────────────────────────────
+    usages_by_space: Dict[str, List] = {}
+    for u in schema.type_usages:
+        usages_by_space.setdefault(u.space.id, []).append(u)
+
+    for space_id, usages in usages_by_space.items():
+        space = space_ids.get(space_id)
+        scope = f" in space '{space.name}'" if space else ""
+        seen: Dict[str, object] = {}
+        for u in usages:
+            t = type_ids.get(u.type.id)
+            if not t:
+                continue
+            key = t.name.strip().lower()
+            if key and key in seen:
+                add("IDT-002", "F", t.id, t.name, f"Duplicate type name '{t.name}'{scope}.")
+            seen[key] = t
 
     # ── REF: referential integrity (R-01.12) ───────────────────────────
     for u in schema.type_usages:

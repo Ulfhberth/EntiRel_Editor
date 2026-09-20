@@ -94,7 +94,9 @@ class SaveLoadManager(QObject):
         types  = type_register.load(paths.types)
         layout = layout_store.load(paths.layout)
 
-        valid_ids = {u.id for u in schema.type_usages} | {l.id for l in schema.links}
+        valid_ids = ({s.id for s in schema.spaces}
+                     | {u.id for u in schema.type_usages}
+                     | {l.id for l in schema.links})
         layout.discard_unknown(valid_ids)   # R-02.4
 
         report = validator.validate(schema, types, paths.schema, paths.types)
