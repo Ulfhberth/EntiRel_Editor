@@ -14,6 +14,7 @@ from PyQt6.QtWidgets import QGraphicsView
 from PyQt6.QtCore    import Qt, QPointF, pyqtSignal
 
 from view.base_canvas                              import BaseScene, BaseCanvas
+from view.label_layout                              import resolve_label_overlaps
 from view.kernstruktur.items.space_item             import SpaceGraphicsItem
 from view.kernstruktur.items.space_relation_item     import SpaceRelationGraphicsItem
 from model.schema.elements                          import Point, Space, SpaceRelation
@@ -158,6 +159,7 @@ class KernstrukturCanvas(BaseCanvas):
             item = SpaceRelationGraphicsItem(relation, src, tgt)
             self._relation_items[relation.id] = item
             self._scene.addItem(item)
+            self._relayout_labels()
             return item
         return None
 
@@ -165,11 +167,13 @@ class KernstrukturCanvas(BaseCanvas):
         item = self._relation_items.pop(relation_id, None)
         if item:
             self._scene.removeItem(item)
+            self._relayout_labels()
 
     def update_relation_item(self, relation: SpaceRelation) -> None:
         item = self._relation_items.get(relation.id)
         if item:
             item.update_relation(relation)
+            self._relayout_labels()
 
     # ── Selection helpers ─────────────────────────────────────────────
 
@@ -187,10 +191,17 @@ class KernstrukturCanvas(BaseCanvas):
         self._refresh_relations_for(space_id)
 
     def _refresh_relations_for(self, space_id: str) -> None:
+        # A moved or resized Space shifts its relations' labels, which can
+        # in turn collide with (or free up) those of any other relation.
+        self._relayout_labels()
+
+    def _relayout_labels(self) -> None:
+        """Keep relation labels from covering each other (their lines all run
+        border to border, so labels of relations fanning out of one Space
+        easily collide), then refresh every relation's geometry."""
+        resolve_label_overlaps(self._relation_items)
         for item in self._relation_items.values():
-            r = item.relation
-            if r.source.id == space_id or r.target.id == space_id:
-                item.update_position()
+            item.update_position()
 
     def _on_selection_changed(self) -> None:
         selected = self._scene.selectedItems()

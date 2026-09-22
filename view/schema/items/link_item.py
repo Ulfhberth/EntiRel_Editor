@@ -19,6 +19,7 @@ from PyQt6.QtGui     import (QPainter, QColor, QPen, QFont,
                                QFontMetrics)
 
 from model.schema.elements import Cardinality, Link
+from view.label_layout import label_shift_candidates
 from view.schema.cardinality_display import cardinality_to_label, is_many, is_optional
 
 
@@ -82,6 +83,9 @@ class LinkGraphicsItem(QGraphicsItem):
         self._parallel_offset: float = 0.0
         # Scene-space points where this item is the "over" line and draws a bridge.
         self._bridge_points: List[QPointF] = []
+        # Offset (px) of the label from its default anchor; the canvas sets
+        # it so labels of parallel links don't cover each other.
+        self._label_shift: QPointF = QPointF(0.0, 0.0)
 
         self.setFlags(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable)
         self.setZValue(0)
@@ -127,6 +131,10 @@ class LinkGraphicsItem(QGraphicsItem):
 
     def set_bridge_points(self, points: List[QPointF]) -> None:
         self._bridge_points = list(points)
+
+    def set_label_shift(self, shift: QPointF) -> None:
+        """Caller must call update_position() afterwards."""
+        self._label_shift = QPointF(shift)
 
     def set_connection_points(self,
                               src_local: Optional[QPointF],
@@ -334,11 +342,16 @@ class LinkGraphicsItem(QGraphicsItem):
                       fm_type.horizontalAdvance(self._link_type_label()))
         pad = max(70, (label_w + 18) if self.is_self_link else label_w / 2 + 18)
 
-        return QRectF(
+        rect = QRectF(
             min(xs) - pad, min(ys) - pad,
             max(xs) - min(xs) + 2 * pad,
             max(ys) - min(ys) + 2 * pad,
         )
+        # A label the canvas has shifted away from the line may lie outside.
+        label = self.label_rect()
+        if label is not None:
+            rect = rect.united(label.adjusted(-2, -2, 2, 2))
+        return rect
 
     def shape(self) -> QPainterPath:
         """Clickable area: 10 px wide stroke around the connector path."""
@@ -389,17 +402,7 @@ class LinkGraphicsItem(QGraphicsItem):
             path.lineTo(p)
         painter.drawPath(path)
 
-        # ── Link name label ─────────────────────────────────────────────
-        # Place the label at the midpoint of the middle segment.
-        if len(pts) >= 4:
-            # Angled: midpoint of bend1 → bend2 segment
-            b1, b2 = pts[1], pts[2]
-            mid = QPointF((b1.x() + b2.x()) / 2, (b1.y() + b2.y()) / 2)
-        else:
-            mid = QPointF((pts[0].x() + pts[-1].x()) / 2,
-                          (pts[0].y() + pts[-1].y()) / 2)
-
-        self._draw_label(painter, mid, beside=self.is_self_link)
+        self._draw_label(painter)
 
         # ── Cardinality markers ───────────────────────────────────────
         # The "toward" direction for each end is the next/previous waypoint,
@@ -423,15 +426,25 @@ class LinkGraphicsItem(QGraphicsItem):
         link_type = (getattr(self._link, "link_type", "") or "").strip()
         return f"«{link_type}»" if link_type else ""
 
-    def _draw_label(self, painter: QPainter, mid: QPointF,
-                    beside: bool = False) -> None:
-        """Name over Verlinkungsart, centered above the connector's
-        midpoint — or, for a self loop whose middle segment is vertical,
-        vertically centered just outside it (`beside`)."""
+    # ── Label geometry ───────────────────────────────────────────────
+
+    def _label_anchor(self) -> QPointF:
+        """Default label anchor: midpoint of the middle segment."""
+        pts = self._waypoints()
+        if len(pts) >= 4:
+            # Angled: midpoint of bend1 → bend2 segment
+            b1, b2 = pts[1], pts[2]
+            return QPointF((b1.x() + b2.x()) / 2, (b1.y() + b2.y()) / 2)
+        return QPointF((pts[0].x() + pts[-1].x()) / 2,
+                       (pts[0].y() + pts[-1].y()) / 2)
+
+    def _label_layout(self) -> Optional[Tuple[QFont, QFont, float, float, float]]:
+        """(name_font, type_font, name_h, type_h, block_w), or None when the
+        Link has neither a name nor a Verlinkungsart to show."""
         name      = self._link.name
         type_text = self._link_type_label()
         if not name.strip() and not type_text:
-            return
+            return None
 
         name_font = QFont("Arial", 8)
         name_font.setItalic(True)
@@ -442,17 +455,50 @@ class LinkGraphicsItem(QGraphicsItem):
         type_h  = fm_type.height() if type_text else 0
         block_w = max(fm_name.horizontalAdvance(name) if name.strip() else 0,
                       fm_type.horizontalAdvance(type_text) if type_text else 0) + 10
+        return name_font, type_font, name_h, type_h, block_w
+
+    def label_rect(self) -> Optional[QRectF]:
+        """The label block in item coordinates, including the shift the
+        canvas applied; None when there is no label. The block sits centered
+        above the anchor — or, for a self loop whose middle segment is
+        vertical, vertically centered just outside it."""
+        layout = self._label_layout()
+        if layout is None:
+            return None
+        _, _, name_h, type_h, block_w = layout
         block_h = name_h + type_h
-        if beside:
-            left = mid.x() + 8
-            top  = mid.y() - block_h / 2
-        else:
-            left = mid.x() - block_w / 2
-            top  = mid.y() - block_h - 4
+        mid = self._label_anchor() + self._label_shift
+        if self.is_self_link:
+            return QRectF(mid.x() + 8, mid.y() - block_h / 2, block_w, block_h)
+        return QRectF(mid.x() - block_w / 2, mid.y() - block_h - 4,
+                      block_w, block_h)
+
+    def label_shift_candidates(self, steps: int = 4) -> List[QPointF]:
+        """Label shifts to try, best first, when the default spot is taken
+        (see view/label_layout.py). A loop's label is outside it, so there
+        is no other side of the line to flip to."""
+        rect = self.label_rect()
+        if rect is None:
+            return []
+        pts = self._waypoints()
+        return label_shift_candidates(rect, pts[0], pts[-1],
+                                      can_flip=not self.is_self_link,
+                                      steps=steps)
+
+    def _draw_label(self, painter: QPainter) -> None:
+        """Name over Verlinkungsart."""
+        layout = self._label_layout()
+        if layout is None:
+            return
+        name_font, type_font, name_h, type_h, block_w = layout
+        name      = self._link.name
+        type_text = self._link_type_label()
+        rect      = self.label_rect()
+        left, top = rect.left(), rect.top()
 
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor(255, 255, 255, 190))
-        painter.drawRect(QRectF(left, top, block_w, block_h))
+        painter.drawRect(rect)
         painter.setBrush(Qt.BrushStyle.NoBrush)
 
         if name.strip():

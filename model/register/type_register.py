@@ -24,10 +24,15 @@ class Field:
 
 @dataclass
 class TypeDefinition:
+    """`sidecar` is a documented, additive extension beyond the spec's Type
+    (id/name/description/fields only): it marks the Type as the Sidecar of an
+    element that is not defined in Markdown itself — a companion carrying
+    that element's metadata — so the Raumschema diagram can flag it."""
     id:          str          = field(default_factory=new_element_id)
     name:        str          = "Type"
     description: str          = ""
     fields:      List[Field]  = field(default_factory=list)
+    sidecar:     bool         = False
 
 
 @dataclass
@@ -85,6 +90,10 @@ def _type_to_dict(t: TypeDefinition) -> dict:
     return {
         "id": t.id, "name": t.name, "description": t.description,
         "fields": [_field_to_dict(f) for f in t.fields],
+        # Always written, never omitted when False: the YAML merge keeps keys
+        # absent from the new tree, so an omitted flag would leave a stale
+        # `sidecar: true` behind after the user unticks it.
+        "sidecar": t.sidecar,
     }
 
 
@@ -92,6 +101,7 @@ def _type_from_dict(d: dict) -> TypeDefinition:
     return TypeDefinition(
         id=d["id"], name=d["name"], description=d.get("description", ""),
         fields=[_field_from_dict(f) for f in d.get("fields", [])],
+        sidecar=bool(d.get("sidecar", False)),
     )
 
 

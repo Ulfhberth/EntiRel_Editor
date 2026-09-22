@@ -1,0 +1,130 @@
+{
+  "entries": {
+    "06GC6PE3SREX6GTWQ6TEHQC9QG": {
+      "position": {
+        "x": -100.0,
+        "y": -220.0
+      },
+      "routing": "straight"
+    },
+    "06GC6RE61J3WQT50PH3SF9CSYC": {
+      "position": {
+        "x": 260.0,
+        "y": -220.0
+      },
+      "routing": "straight"
+    },
+    "06GC6REGCBPQ9C503202METCBC": {
+      "position": {
+        "x": -100.0,
+        "y": -40.0
+      },
+      "routing": "straight"
+    },
+    "06GC6REY39RS1YCKJDPMKCGYE8": {
+      "position": {
+        "x": -100.0,
+        "y": 140.0
+      },
+      "routing": "straight"
+    },
+    "06GC6RGMQBYGZS16M27MW0K9QG": {
+      "position": {
+        "x": -380.0,
+        "y": 140.0
+      },
+      "routing": "straight"
+    },
+    "06GC6Y5H0J76HBB7KKFT0RN1W8": {
+      "position": {
+        "x": 280.0,
+        "y": -460.0
+      },
+      "routing": "straight"
+    },
+    "06GC6Y9KC9V98H6XAVWTHFRCFW": {
+      "position": {
+        "x": -140.0,
+        "y": -280.0
+      },
+      "routing": "straight"
+    },
+    "06GC6YN4W66QDE6266FVP65A4C": {
+      "position": {
+        "x": -140.0,
+        "y": 100.0
+      },
+      "routing": "straight"
+    },
+    "06GC6YP45MFZ4CNKH8SWCT23DM": {
+      "position": {
+        "x": -540.0,
+        "y": 100.0
+      },
+      "routing": "straight"
+    },
+    "06GC6YQ2Y5XFDX8RZ8912KBAV4": {
+      "position": {
+        "x": -540.0,
+        "y": -280.0
+      },
+      "routing": "straight"
+    },
+    "06GC6YSQE1WPKGC8W1AAS0WAKM": {
+      "position": {
+        "x": 280.0,
+        "y": -100.0
+      },
+      "routing": "straight"
+    },
+    "06GC6ZF8GHYPVD6V8MJP4BSG00": {
+      "position": {
+        "x": -240.0,
+        "y": 40.0
+      },
+      "routing": "straight"
+    },
+    "06GC6ZGV15DG1M3FPKAY1FGNYW": {
+      "position": {
+        "x": -240.0,
+        "y": -380.0
+      },
+      "routing": "straight"
+    },
+    "06GC6ZKJ1833NQ25SZR0T7MY18": {
+      "position": {
+        "x": 260.0,
+        "y": 40.0
+      },
+      "routing": "straight"
+    },
+    "06GC6ZPEWYBKW2F6G3MNRD6080": {
+      "position": {
+        "x": -240.0,
+        "y": 440.0
+      },
+      "routing": "straight"
+    },
+    "06GC6ZTKP8BM1Z2AJYEPHVERDW": {
+      "position": {
+        "x": -680.0,
+        "y": -380.0
+      },
+      "routing": "straight"
+    },
+    "06GC704CM5N792HXSTEHAHGRPM": {
+      "position": {
+        "x": -332.0,
+        "y": -259.0
+      },
+      "routing": "straight"
+    },
+    "06GC7060VETVJXRWYMGDAV5MKM": {
+      "position": {
+        "x": -229.0,
+        "y": -138.0
+      },
+      "routing": "straight"
+    }
+  }
+}

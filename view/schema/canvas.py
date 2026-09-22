@@ -19,6 +19,7 @@ from PyQt6.QtWidgets import QGraphicsView, QMenu
 from PyQt6.QtCore    import Qt, QPointF, pyqtSignal
 
 from view.base_canvas             import BaseScene, BaseCanvas
+from view.label_layout            import resolve_label_overlaps
 from view.schema.items.type_item import TypeGraphicsItem
 from view.schema.items.link_item import LinkGraphicsItem, _segment_intersection
 from model.schema.elements       import Link, Point, TypeDefinition
@@ -555,6 +556,9 @@ class SchemaCanvas(BaseCanvas):
                     over_item.set_bridge_points(crossings)
                     over_item.setZValue(0.5)
 
-        # ── 7. Final geometry refresh ─────────────────────────────────
+        # ── 7. Keep the link labels readable ──────────────────────────
+        resolve_label_overlaps(self._link_items)
+
+        # ── 8. Final geometry refresh ─────────────────────────────────
         for link_item in self._link_items.values():
             link_item.update_position()

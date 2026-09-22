@@ -92,6 +92,13 @@ class SchemaPropertiesPanel(QWidget):
         self._type_scope.setStyleSheet("color: #7F8C8D; font-style: italic;")
         gl.addWidget(self._type_scope)
 
+        # Set in the Type-Register, so shown here read-only.
+        self._type_sidecar = QLabel(
+            "«Sidecar» of a non-Markdown element (set in the Type-Register).")
+        self._type_sidecar.setWordWrap(True)
+        self._type_sidecar.setStyleSheet("color: #1E7F74; font-style: italic;")
+        gl.addWidget(self._type_sidecar)
+
         gl.addWidget(QLabel("Description:"))
         self._type_description = QTextEdit()
         self._type_description.setFixedHeight(50)
@@ -222,6 +229,7 @@ class SchemaPropertiesPanel(QWidget):
             "Shared Type — edits apply to all "
             f"{space_count} Spaces using it (RS-2)." if space_count > 1
             else "Used in this Space only.")
+        self._type_sidecar.setVisible(type_def.sidecar)
         self._type_name.setText(type_def.name)
         self._type_description.setPlainText(type_def.description)
         self._field_table.setRowCount(0)

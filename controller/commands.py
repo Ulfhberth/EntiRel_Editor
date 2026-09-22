@@ -122,6 +122,34 @@ class EditTypeCommand(QUndoCommand):
             self._model.update_link(deepcopy(old_l))
 
 
+class SetTypeSidecarCommand(QUndoCommand):
+    """Marks a Type as (or no longer as) the Sidecar of a non-Markdown
+    element. Touches no name, so unlike EditTypeCommand there is no
+    ElementRef cascade."""
+
+    def __init__(self, model: SchemaEditorModel, type_id: str, sidecar: bool):
+        t = model.get_type(type_id)
+        name = t.name if t else type_id
+        super().__init__(f"Mark Type '{name}' as Sidecar" if sidecar
+                         else f"Unmark Type '{name}' as Sidecar")
+        self._model    = model
+        self._type_id  = type_id
+        self._old      = t.sidecar if t else False
+        self._new      = sidecar
+
+    def _apply(self, value: bool) -> None:
+        t = self._model.get_type(self._type_id)
+        if t:
+            t.sidecar = value
+            self._model.update_type(t)
+
+    def redo(self):
+        self._apply(self._new)
+
+    def undo(self):
+        self._apply(self._old)
+
+
 # ──────────────────────────────────────────────────────────────────────
 # Field commands (C-01.2)
 # ──────────────────────────────────────────────────────────────────────

@@ -9,6 +9,7 @@ toggle) is enough.
 from __future__ import annotations
 
 import math
+from typing import List, Optional
 
 from PyQt6.QtWidgets import QGraphicsItem
 from PyQt6.QtCore    import Qt, QRectF, QPointF
@@ -16,6 +17,7 @@ from PyQt6.QtGui     import (QPainter, QColor, QPen, QFont,
                                QPainterPath, QPainterPathStroker, QFontMetrics)
 
 from model.schema.elements import SpaceRelation
+from view.label_layout import label_shift_candidates
 
 COL_LINE     = QColor("#4A235A")
 COL_LINE_SEL = QColor("#E74C3C")
@@ -34,6 +36,9 @@ class SpaceRelationGraphicsItem(QGraphicsItem):
         self._relation     = relation
         self._source_item  = source_item
         self._target_item  = target_item
+        # Offset (px) of the label from the line's midpoint; the canvas sets
+        # it so labels of neighbouring relations don't cover each other.
+        self._label_shift: QPointF = QPointF(0.0, 0.0)
         self.setFlags(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable)
         self.setZValue(0)
         self._cached_rect: QRectF = self._compute_bounding_rect()
@@ -57,6 +62,10 @@ class SpaceRelationGraphicsItem(QGraphicsItem):
         self.prepareGeometryChange()
         self._cached_rect = self._compute_bounding_rect()
         self.update()
+
+    def set_label_shift(self, shift: QPointF) -> None:
+        """Caller must call update_position() afterwards."""
+        self._label_shift = QPointF(shift)
 
     # ── Routing: straight line, border to border ──────────────────────
 
@@ -108,8 +117,44 @@ class SpaceRelationGraphicsItem(QGraphicsItem):
         name_font = QFont("Arial", 8)
         name_half = QFontMetrics(name_font).horizontalAdvance(self._relation.name) / 2 + 10
         pad = max(30, name_half + 8)
-        return QRectF(min(xs) - pad, min(ys) - pad,
+        rect = QRectF(min(xs) - pad, min(ys) - pad,
                       max(xs) - min(xs) + 2 * pad, max(ys) - min(ys) + 2 * pad)
+        # A label the canvas has shifted away from the line may lie outside.
+        label = self.label_rect()
+        if label is not None:
+            rect = rect.united(label.adjusted(-2, -2, 2, 2))
+        return rect
+
+    # ── Label geometry ───────────────────────────────────────────────
+
+    @staticmethod
+    def _name_font() -> QFont:
+        font = QFont("Arial", 8)
+        font.setItalic(True)
+        return font
+
+    def label_rect(self) -> Optional[QRectF]:
+        """The name label in item coordinates, including the shift the canvas
+        applied, centered above the line's midpoint; None for an empty name."""
+        name = self._relation.name
+        if not name.strip():
+            return None
+        fm  = QFontMetrics(self._name_font())
+        pts = self._waypoints()
+        mid = QPointF((pts[0].x() + pts[1].x()) / 2,
+                      (pts[0].y() + pts[1].y()) / 2) + self._label_shift
+        text_w = fm.horizontalAdvance(name) + 10
+        text_h = fm.height()
+        return QRectF(mid.x() - text_w / 2, mid.y() - text_h - 4, text_w, text_h)
+
+    def label_shift_candidates(self, steps: int = 4) -> List[QPointF]:
+        """Label shifts to try, best first, when the default spot is taken
+        (see view/label_layout.py)."""
+        rect = self.label_rect()
+        if rect is None:
+            return []
+        pts = self._waypoints()
+        return label_shift_candidates(rect, pts[0], pts[1], steps=steps)
 
     def shape(self) -> QPainterPath:
         pts = self._waypoints()
@@ -136,20 +181,15 @@ class SpaceRelationGraphicsItem(QGraphicsItem):
         if direction in ("targetToSource", "bidirectional"):
             self._draw_arrow(painter, tip=pts[0], from_pt=pts[1], color=col)
 
-        mid = QPointF((pts[0].x() + pts[1].x()) / 2, (pts[0].y() + pts[1].y()) / 2)
-        name_font = QFont("Arial", 8)
-        name_font.setItalic(True)
-        fm     = QFontMetrics(name_font)
-        text_w = fm.horizontalAdvance(self._relation.name) + 10
-        text_h = fm.height()
-        text_r = QRectF(mid.x() - text_w / 2, mid.y() - text_h - 4, text_w, text_h)
+        text_r = self.label_rect()
+        if text_r is None:
+            return
 
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(255, 255, 255, 160) if self._relation.name.strip()
-                          else Qt.BrushStyle.NoBrush)
+        painter.setBrush(QColor(255, 255, 255, 160))
         painter.drawRect(text_r)
 
-        painter.setFont(name_font)
+        painter.setFont(self._name_font())
         painter.setPen(QPen(COL_NAME))
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawText(text_r, Qt.AlignmentFlag.AlignCenter, self._relation.name)

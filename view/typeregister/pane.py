@@ -22,8 +22,8 @@ from PyQt6.QtWidgets import (
     QTableWidget, QTableWidgetItem, QHeaderView, QGroupBox, QSplitter,
     QFrame,
 )
-from PyQt6.QtCore import QEvent, Qt, pyqtSignal
-from PyQt6.QtGui  import QFont
+from PyQt6.QtCore import QEvent, QItemSelectionModel, Qt, pyqtSignal
+from PyQt6.QtGui  import QFont, QKeySequence
 
 from model.schema.elements import DataType, Field, TypeDefinition
 
@@ -38,6 +38,7 @@ class TypeRow:
     name:        str
     field_count: int
     space_names: List[str] = dc_field(default_factory=list)
+    sidecar:     bool      = False
 
 
 class TypeRegisterPane(QWidget):
@@ -49,10 +50,13 @@ class TypeRegisterPane(QWidget):
     type_delete_requested     = pyqtSignal(str)              # type_id
     type_name_changed         = pyqtSignal(str, str)         # type_id, name
     type_description_changed  = pyqtSignal(str, str)         # type_id, description
+    type_sidecar_changed      = pyqtSignal(str, bool)        # type_id, is_sidecar
     field_added               = pyqtSignal(str)              # type_id
     field_removed             = pyqtSignal(str, str)         # type_id, field_id
     field_changed             = pyqtSignal(str, str, str, str, str, bool)
     field_moved               = pyqtSignal(str, int, int)    # type_id, from, to
+    fields_copy_requested     = pyqtSignal(str, list)        # type_id, [field_id]
+    fields_paste_requested    = pyqtSignal(str)              # target type_id
     # `Del` on this tab, routed by AppWindow like on the diagram tabs
     delete_requested          = pyqtSignal()
 
@@ -62,6 +66,7 @@ class TypeRegisterPane(QWidget):
         self._status_callback = status_callback or (lambda msg: None)
         self._type: Optional[TypeDefinition] = None
         self._rows: List[TypeRow] = []
+        self._clipboard_count = 0     # fields the controller holds for Paste
         self._updating = False
         self._build_ui()
         self.show_nothing()
@@ -139,6 +144,14 @@ class TypeRegisterPane(QWidget):
         self._usage.setStyleSheet("color: #7F8C8D; font-style: italic;")
         gl.addWidget(self._usage)
 
+        self._sidecar = QCheckBox("Sidecar of a non-Markdown element")
+        self._sidecar.setToolTip(
+            "Mark this Type as the Sidecar of an element that is not defined "
+            "in Markdown itself — a companion that carries its metadata. "
+            "Every Space that uses the Type flags its box on the diagram.")
+        self._sidecar.toggled.connect(self._emit_sidecar)
+        gl.addWidget(self._sidecar)
+
         gl.addWidget(QLabel("Description:"))
         self._description = QTextEdit()
         self._description.setFixedHeight(64)
@@ -157,6 +170,9 @@ class TypeRegisterPane(QWidget):
             hh.setSectionResizeMode(c, QHeaderView.ResizeMode.ResizeToContents)
         self._field_table.setSelectionBehavior(
             QTableWidget.SelectionBehavior.SelectRows)
+        self._field_table.setSelectionMode(
+            QTableWidget.SelectionMode.ExtendedSelection)   # Ctrl/Shift-click
+        self._field_table.installEventFilter(self)          # Ctrl+C / Ctrl+V
         self._field_table.setAlternatingRowColors(True)
         self._field_table.itemChanged.connect(self._on_field_item_changed)
         fl.addWidget(self._field_table, 1)
@@ -166,6 +182,13 @@ class TypeRegisterPane(QWidget):
         btn_add.clicked.connect(self._on_add_field)
         btn_del = QPushButton("− Remove")
         btn_del.clicked.connect(self._on_remove_field)
+        self._btn_copy  = QPushButton("Copy")
+        self._btn_copy.setToolTip(
+            "Copy the selected fields (Ctrl+C; Ctrl/Shift-click selects "
+            "several) — paste them into any Type, including this one.")
+        self._btn_copy.clicked.connect(self._on_copy_fields)
+        self._btn_paste = QPushButton("Paste")
+        self._btn_paste.clicked.connect(self._on_paste_fields)
         self._btn_up   = QPushButton("↑")
         self._btn_down = QPushButton("↓")
         self._btn_up.setToolTip("Move field up")
@@ -174,7 +197,7 @@ class TypeRegisterPane(QWidget):
         self._btn_down.setFixedWidth(34)
         self._btn_up.clicked.connect(lambda: self._move_field(-1))
         self._btn_down.clicked.connect(lambda: self._move_field(+1))
-        for w in (btn_add, btn_del):
+        for w in (btn_add, btn_del, self._btn_copy, self._btn_paste):
             btn_row.addWidget(w)
         btn_row.addStretch()
         btn_row.addWidget(self._btn_up)
@@ -193,6 +216,16 @@ class TypeRegisterPane(QWidget):
     def eventFilter(self, obj, event) -> bool:
         if event.type() == QEvent.Type.FocusOut and obj is self._description:
             self._emit_description()
+        elif event.type() == QEvent.Type.KeyPress and obj is self._field_table:
+            # Only reached while the table itself has focus — a cell editor
+            # is a child widget and keeps Ctrl+C/V for its own text. Type
+            # first: the filter is live while the UI is still being built.
+            if event.matches(QKeySequence.StandardKey.Copy):
+                self._on_copy_fields()
+                return True
+            if event.matches(QKeySequence.StandardKey.Paste):
+                self._on_paste_fields()
+                return True
         return super().eventFilter(obj, event)
 
     # ── Public API (controller-facing) ────────────────────────────────
@@ -212,7 +245,9 @@ class TypeRegisterPane(QWidget):
                 where = r.space_names[0]
             else:
                 where = f"{len(r.space_names)} Spaces"
-            item = QListWidgetItem(f"{r.name}   — {r.field_count} fields, {where}")
+            tag  = "   «Sidecar»" if r.sidecar else ""
+            item = QListWidgetItem(
+                f"{r.name}{tag}   — {r.field_count} fields, {where}")
             item.setData(Qt.ItemDataRole.UserRole, r.type_id)
             self._list.addItem(item)
         self._updating = False
@@ -237,6 +272,7 @@ class TypeRegisterPane(QWidget):
 
         self._name.setText(type_def.name)
         self._description.setPlainText(type_def.description)
+        self._sidecar.setChecked(type_def.sidecar)
         if space_names:
             self._usage.setText(
                 "Instantiated in: " + ", ".join(space_names)
@@ -260,6 +296,7 @@ class TypeRegisterPane(QWidget):
         self._grp_fields.setVisible(True)
         self._placeholder.setVisible(False)
         self._btn_delete.setEnabled(not space_names)
+        self._update_field_buttons()
 
     def show_nothing(self) -> None:
         self._type = None
@@ -270,6 +307,35 @@ class TypeRegisterPane(QWidget):
         self._grp_fields.setVisible(False)
         self._placeholder.setVisible(True)
         self._btn_delete.setEnabled(False)
+        self._update_field_buttons()
+
+    def set_paste_available(self, count: int, source_name: str = "") -> None:
+        """The controller keeps the copied fields; the pane only needs to
+        know whether — and how many — there are to paste."""
+        self._clipboard_count = count
+        self._btn_paste.setToolTip(
+            f"Paste the {count} field(s) copied from '{source_name}' into "
+            "this Type (Ctrl+V). Names that already exist here are numbered."
+            if count else "Nothing copied yet — select fields and press Copy.")
+        self._update_field_buttons()
+
+    def select_fields(self, field_ids: List[str]) -> None:
+        """Select the rows of the given fields (e.g. right after a paste)."""
+        wanted = set(field_ids)
+        model  = self._field_table.model()
+        sel    = self._field_table.selectionModel()
+        sel.clearSelection()
+        for row in range(self._field_table.rowCount()):
+            item = self._field_table.item(row, 0)
+            if item and item.data(Qt.ItemDataRole.UserRole) in wanted:
+                sel.select(model.index(row, 0),
+                           QItemSelectionModel.SelectionFlag.Select
+                           | QItemSelectionModel.SelectionFlag.Rows)
+
+    def selected_field_ids(self) -> List[str]:
+        rows = sorted({i.row() for i in self._field_table.selectedIndexes()})
+        return [self._field_table.item(r, 0).data(Qt.ItemDataRole.UserRole)
+                for r in rows if self._field_table.item(r, 0)]
 
     def selected_type_id(self) -> Optional[str]:
         item = self._list.currentItem()
@@ -343,6 +409,20 @@ class TypeRegisterPane(QWidget):
         if not self._updating and item.column() == 0:
             self._emit_field_change(item.row())
 
+    def _update_field_buttons(self) -> None:
+        self._btn_copy.setEnabled(self._type is not None)
+        self._btn_paste.setEnabled(self._type is not None
+                                   and self._clipboard_count > 0)
+
+    def _on_copy_fields(self) -> None:
+        if self._type:
+            self.fields_copy_requested.emit(self._type.id,
+                                            self.selected_field_ids())
+
+    def _on_paste_fields(self) -> None:
+        if self._type and self._clipboard_count > 0:
+            self.fields_paste_requested.emit(self._type.id)
+
     def _on_add_field(self) -> None:
         if self._type:
             self.field_added.emit(self._type.id)
@@ -374,6 +454,12 @@ class TypeRegisterPane(QWidget):
             self.type_name_changed.emit(self._type.id, name)
         elif not name:
             self._name.setText(self._type.name)   # KS-3 analogue: no empty name
+
+    def _emit_sidecar(self, checked: bool) -> None:
+        if self._updating or not self._type:
+            return
+        if checked != self._type.sidecar:
+            self.type_sidecar_changed.emit(self._type.id, checked)
 
     def _emit_description(self) -> None:
         if self._updating or not self._type:

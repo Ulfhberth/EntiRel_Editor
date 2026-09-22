@@ -17,11 +17,14 @@ from model.schema.elements import Point, TypeDefinition
 ENTITY_WIDTH        = 190   # minimum width; grows to fit long type names
 HEADER_HEIGHT       = 32
 ROW_HEIGHT          = 22
+SIDECAR_STEREOTYPE_HEIGHT = 13   # header strip for «Sidecar», name sits below
 SHADOW_OFFSET       = 4   # drop-shadow displacement; must be included in boundingRect
 
 # ── Palette ───────────────────────────────────────────────────────────
 COL_HEADER          = QColor("#2C3E50")
 COL_HEADER_ALT      = QColor("#34495E")
+COL_HEADER_SIDECAR  = QColor("#1E7F74")   # Sidecar of a non-Markdown element
+COL_TEXT_SIDECAR    = QColor("#C8F2EA")
 COL_BODY            = QColor("#ECF0F1")
 COL_ROW_ALT         = QColor("#DFE6E9")
 COL_BORDER          = QColor("#1A252F")
@@ -148,8 +151,10 @@ class TypeGraphicsItem(QGraphicsObject):
         # Drop shadow (offset must stay ≤ SHADOW_OFFSET)
         painter.fillRect(QRectF(SHADOW_OFFSET, SHADOW_OFFSET, w, h), COL_SHADOW)
 
-        # Header
-        painter.fillRect(QRectF(0, 0, w, HEADER_HEIGHT), COL_HEADER)
+        # Header — a Sidecar Type gets its own colour, see the stereotype below
+        sidecar = self._type.sidecar
+        painter.fillRect(QRectF(0, 0, w, HEADER_HEIGHT),
+                         COL_HEADER_SIDECAR if sidecar else COL_HEADER)
 
         # Body
         painter.fillRect(QRectF(0, HEADER_HEIGHT, w, h - HEADER_HEIGHT), COL_BODY)
@@ -158,11 +163,22 @@ class TypeGraphicsItem(QGraphicsObject):
         painter.setPen(QPen(COL_BORDER))
         painter.drawLine(QPointF(0, HEADER_HEIGHT), QPointF(w, HEADER_HEIGHT))
 
-        # Type name
+        # Type name — pushed down to make room for the stereotype of a Sidecar
+        name_top = SIDECAR_STEREOTYPE_HEIGHT if sidecar else 0
+        if sidecar:
+            stereo_font = QFont("Arial", 7)
+            stereo_font.setItalic(True)
+            painter.setFont(stereo_font)
+            painter.setPen(QPen(COL_TEXT_SIDECAR))
+            painter.drawText(
+                QRectF(4, 2, w - 8, SIDECAR_STEREOTYPE_HEIGHT - 2),
+                Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignCenter,
+                "«Sidecar»",
+            )
         painter.setFont(QFont("Arial", 10, QFont.Weight.Bold))
         painter.setPen(QPen(COL_TEXT_HEADER))
         painter.drawText(
-            QRectF(4, 0, w - 8, HEADER_HEIGHT),
+            QRectF(4, name_top, w - 8, HEADER_HEIGHT - name_top),
             Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignCenter,
             self._type.name,
         )
@@ -264,6 +280,8 @@ class TypeGraphicsItem(QGraphicsObject):
         # Outer border drawn last so it always appears on top of all fills
         pen = QPen(COL_BORDER_SEL if self.isSelected() else COL_BORDER)
         pen.setWidth(2 if self.isSelected() else 1)
+        if sidecar and not self.isSelected():
+            pen.setStyle(Qt.PenStyle.DashLine)   # still readable when zoomed out
         painter.setPen(pen)
         painter.drawRect(QRectF(0, 0, w - 1, h - 1))
 

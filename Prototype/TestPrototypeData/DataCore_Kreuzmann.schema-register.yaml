@@ -1,0 +1,327 @@
+formatVersion: '1.0'
+contentHash: c20a2d647b5ebaf214a09c264cce4f2aa791b4c8ea0f68e18dfc3de1cf87653b
+spaces:
+  - id: 06GC6PE3SREX6GTWQ6TEHQC9QG
+    name: DataCore
+    description: ''
+    attributes: {}
+  - id: 06GC6RE61J3WQT50PH3SF9CSYC
+    name: Training
+    description: ''
+    attributes: {}
+  - id: 06GC6REGCBPQ9C503202METCBC
+    name: ProjectManagement
+    description: ''
+    attributes: {}
+  - id: 06GC6REY39RS1YCKJDPMKCGYE8
+    name: TaskManagement
+    description: ''
+    attributes: {}
+  - id: 06GC6RGMQBYGZS16M27MW0K9QG
+    name: DataSheet
+    description: ''
+    attributes: {}
+spaceRelations:
+  - id: 06GC6RW6NMHV9HPVRR4DMP995C
+    source:
+      id: 06GC6REY39RS1YCKJDPMKCGYE8
+      name: TaskManagement
+    target:
+      id: 06GC6REGCBPQ9C503202METCBC
+      name: ProjectManagement
+    name: TaskManagement_to_ProjectManagement
+    description: ''
+    direction: sourceToTarget
+  - id: 06GC6RWEX3WYTX95BZ83KD7RZR
+    source:
+      id: 06GC6REGCBPQ9C503202METCBC
+      name: ProjectManagement
+    target:
+      id: 06GC6PE3SREX6GTWQ6TEHQC9QG
+      name: DataCore
+    name: ProjectManagement_to_NewSpace
+    description: ''
+    direction: sourceToTarget
+  - id: 06GC6RWKZSJCGA9BR3Q2Z7M4F8
+    source:
+      id: 06GC6RGMQBYGZS16M27MW0K9QG
+      name: DataSheet
+    target:
+      id: 06GC6REGCBPQ9C503202METCBC
+      name: ProjectManagement
+    name: DataSheet_to_ProjectManagement
+    description: ''
+    direction: sourceToTarget
+  - id: 06GC6RWS4M5WXGWC0ES5QTQE5G
+    source:
+      id: 06GC6RE61J3WQT50PH3SF9CSYC
+      name: Training
+    target:
+      id: 06GC6PE3SREX6GTWQ6TEHQC9QG
+      name: DataCore
+    name: NewSpace_to_NewSpace
+    description: ''
+    direction: sourceToTarget
+typeUsages:
+  - id: 06GC6Y5H0J76HBB7KKFT0RN1W8
+    space:
+      id: 06GC6PE3SREX6GTWQ6TEHQC9QG
+      name: DataCore
+    type:
+      id: 06GC6XKVPF9GCV1CF7H0S94YCR
+      name: GlossaryTerm
+  - id: 06GC6Y9KC9V98H6XAVWTHFRCFW
+    space:
+      id: 06GC6PE3SREX6GTWQ6TEHQC9QG
+      name: DataCore
+    type:
+      id: 06GC6SRCN9KYDQPC8QCCPBWWF8
+      name: Theme
+  - id: 06GC6YN4W66QDE6266FVP65A4C
+    space:
+      id: 06GC6PE3SREX6GTWQ6TEHQC9QG
+      name: DataCore
+    type:
+      id: 06GC6X4FPH3EFBVXC4XMCHGDVR
+      name: Method
+  - id: 06GC6YP45MFZ4CNKH8SWCT23DM
+    space:
+      id: 06GC6PE3SREX6GTWQ6TEHQC9QG
+      name: DataCore
+    type:
+      id: 06GC6X4JTKFTWRRTGGZX7VFM2W
+      name: LessonsLearned
+  - id: 06GC6YQ2Y5XFDX8RZ8912KBAV4
+    space:
+      id: 06GC6PE3SREX6GTWQ6TEHQC9QG
+      name: DataCore
+    type:
+      id: 06GC6SSP6A466Q5NCT8Z4ARAWR
+      name: KnowledgeAtom
+  - id: 06GC6YSQE1WPKGC8W1AAS0WAKM
+    space:
+      id: 06GC6PE3SREX6GTWQ6TEHQC9QG
+      name: DataCore
+    type:
+      id: 06GC6XJWQH7K6005B1HJYXKPTM
+      name: Term
+  - id: 06GC6ZF8GHYPVD6V8MJP4BSG00
+    space:
+      id: 06GC6REGCBPQ9C503202METCBC
+      name: ProjectManagement
+    type:
+      id: 06GC6XS3XEXY33SN15QNPGE3G8
+      name: Requirement
+  - id: 06GC6ZGV15DG1M3FPKAY1FGNYW
+    space:
+      id: 06GC6REGCBPQ9C503202METCBC
+      name: ProjectManagement
+    type:
+      id: 06GC6XQQ7CJJ3GR3ZM23FGM340
+      name: Objective
+  - id: 06GC6ZKJ1833NQ25SZR0T7MY18
+    space:
+      id: 06GC6REGCBPQ9C503202METCBC
+      name: ProjectManagement
+    type:
+      id: 06GC6XWM2XCV496QKH1S97P9V4
+      name: Model
+  - id: 06GC6ZPEWYBKW2F6G3MNRD6080
+    space:
+      id: 06GC6REGCBPQ9C503202METCBC
+      name: ProjectManagement
+    type:
+      id: 06GC6XYH2C2MG4JSK96XKYK51C
+      name: Test
+  - id: 06GC6ZTKP8BM1Z2AJYEPHVERDW
+    space:
+      id: 06GC6REGCBPQ9C503202METCBC
+      name: ProjectManagement
+    type:
+      id: 06GC6XTP9DSPSH1EMWDBK1QD9R
+      name: DesignDecision
+  - id: 06GC704CM5N792HXSTEHAHGRPM
+    space:
+      id: 06GC6REY39RS1YCKJDPMKCGYE8
+      name: TaskManagement
+    type:
+      id: 06GC6Y2VS9KB48YC1PFJ9N4WY4
+      name: Task
+  - id: 06GC7060VETVJXRWYMGDAV5MKM
+    space:
+      id: 06GC6RE61J3WQT50PH3SF9CSYC
+      name: Training
+    type:
+      id: 06GC6Y2VS9KB48YC1PFJ9N4WY4
+      name: Task
+links:
+  - id: 06GC6YWAWEMYRXBZBAF00MFMKR
+    source:
+      id: 06GC6YQ2Y5XFDX8RZ8912KBAV4
+      name: KnowledgeAtom
+    target:
+      id: 06GC6Y9KC9V98H6XAVWTHFRCFW
+      name: Theme
+    name: KnowledgeAtom_to_Theme
+    linkType: partOf
+    description: ''
+    sourceCardinality:
+      min: 1
+      max: 1
+    cardinality:
+      min: 0
+      max: unbounded
+    crossSpace: false
+  - id: 06GC6Z2F1JR8JAC4NVV7VSPHTR
+    source:
+      id: 06GC6Y5H0J76HBB7KKFT0RN1W8
+      name: GlossaryTerm
+    target:
+      id: 06GC6Y9KC9V98H6XAVWTHFRCFW
+      name: Theme
+    name: GlossaryTerm_to_Theme
+    linkType: relatedTo
+    description: ''
+    sourceCardinality:
+      min: 0
+      max: unbounded
+    cardinality:
+      min: 1
+      max: unbounded
+    crossSpace: false
+  - id: 06GC6Z48GDZEJ5DFHZNZ70X7A4
+    source:
+      id: 06GC6YSQE1WPKGC8W1AAS0WAKM
+      name: Term
+    target:
+      id: 06GC6Y9KC9V98H6XAVWTHFRCFW
+      name: Theme
+    name: Term_to_Theme
+    linkType: relatedTo
+    description: ''
+    sourceCardinality:
+      min: 0
+      max: unbounded
+    cardinality:
+      min: 1
+      max: unbounded
+    crossSpace: false
+  - id: 06GC6Z8KVC8FR0E6X483870WYW
+    source:
+      id: 06GC6YP45MFZ4CNKH8SWCT23DM
+      name: LessonsLearned
+    target:
+      id: 06GC6YQ2Y5XFDX8RZ8912KBAV4
+      name: KnowledgeAtom
+    name: LessonsLearned_to_KnowledgeAtom
+    linkType: derivedFrom
+    description: ''
+    sourceCardinality:
+      min: 1
+      max: 1
+    cardinality:
+      min: 1
+      max: 1
+    crossSpace: false
+  - id: 06GC6ZA0A8EMYY8V0ECATPTS84
+    source:
+      id: 06GC6YP45MFZ4CNKH8SWCT23DM
+      name: LessonsLearned
+    target:
+      id: 06GC6YN4W66QDE6266FVP65A4C
+      name: Method
+    name: LessonsLearned_to_Method
+    linkType: derivedFrom
+    description: ''
+    sourceCardinality:
+      min: 0
+      max: 1
+    cardinality:
+      min: 0
+      max: unbounded
+    crossSpace: false
+  - id: 06GC6ZAWXE9WMN08XGFZEXFPCC
+    source:
+      id: 06GC6YN4W66QDE6266FVP65A4C
+      name: Method
+    target:
+      id: 06GC6Y9KC9V98H6XAVWTHFRCFW
+      name: Theme
+    name: Method_to_Theme
+    linkType: partOf
+    description: ''
+    sourceCardinality:
+      min: 1
+      max: 1
+    cardinality:
+      min: 0
+      max: unbounded
+    crossSpace: false
+  - id: 06GC6ZK0GBKBWCR5EDDF3DYSX4
+    source:
+      id: 06GC6ZF8GHYPVD6V8MJP4BSG00
+      name: Requirement
+    target:
+      id: 06GC6ZGV15DG1M3FPKAY1FGNYW
+      name: Objective
+    name: Requirement_to_Objective
+    linkType: derivedFrom
+    description: ''
+    sourceCardinality:
+      min: 1
+      max: 1
+    cardinality:
+      min: 0
+      max: unbounded
+    crossSpace: false
+  - id: 06GC6ZN009PPR176SE7X5REVBM
+    source:
+      id: 06GC6ZF8GHYPVD6V8MJP4BSG00
+      name: Requirement
+    target:
+      id: 06GC6ZKJ1833NQ25SZR0T7MY18
+      name: Model
+    name: Requirement_to_Model
+    linkType: references
+    description: ''
+    sourceCardinality:
+      min: 1
+      max: 1
+    cardinality:
+      min: 0
+      max: unbounded
+    crossSpace: false
+  - id: 06GC6ZRQ0TCCFE4GT59E69909C
+    source:
+      id: 06GC6ZF8GHYPVD6V8MJP4BSG00
+      name: Requirement
+    target:
+      id: 06GC6ZPEWYBKW2F6G3MNRD6080
+      name: Test
+    name: Requirement_to_Test
+    linkType: references
+    description: ''
+    sourceCardinality:
+      min: 1
+      max: 1
+    cardinality:
+      min: 0
+      max: unbounded
+    crossSpace: false
+  - id: 06GC6ZX9S86MWA04X6BN8QCK4R
+    source:
+      id: 06GC6ZTKP8BM1Z2AJYEPHVERDW
+      name: DesignDecision
+    target:
+      id: 06GC6ZGV15DG1M3FPKAY1FGNYW
+      name: Objective
+    name: DesignDecision_to_Objective
+    linkType: derivedFrom
+    description: ''
+    sourceCardinality:
+      min: 1
+      max: 1
+    cardinality:
+      min: 0
+      max: unbounded
+    crossSpace: false
